@@ -1,0 +1,58 @@
+# =============================================================================
+# FILE    : deployments/dev-ci-cd.yml
+# PURPOSE : Azure DevOps pipeline - on every push to 'develop' it SSHes (through a
+#           Cloudflare tunnel) into the Swarm manager, pulls the branch, builds
+#           and pushes the image, and redeploys the dev stack.
+# WHY     : Repeatable, hands-off deployments identical for every HST service.
+# SECRETS : defined in the Azure DevOps variable group "HST-TemplateService-Variables":
+#           SSH_PASSWORD, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET,
+#           HST_NUGET_PAT, CENTRAL_DB_CONNECTION, TENANT_DB_*, ENCRYPTION_KEY,
+#           JWT_SECRET_KEY, RABBITMQ_*.
+# TODO    : set SERVER_PATH / hostnames for your environment.
+# =============================================================================
+trigger:
+  - develop
+
+variables:
+  - group: HST-TemplateService-Variables
+  - name: STACK_NAME
+    value: template-service-dev
+  - name: SERVER_PATH
+    value: /data/projects/hst/dev/template-service
+
+pool:
+  name: self-hosted-linux-agent
+
+stages:
+  - stage: Deploy
+    displayName: "Deploy dev"
+    jobs:
+      - job: SSH_Deploy
+        displayName: "Build & deploy via Docker Stack"
+        steps:
+          - script: |
+              curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+              echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared jammy main" | sudo tee /etc/apt/sources.list.d/cloudflared.list
+              sudo apt-get update
+              sudo apt-get install -y cloudflared sshpass openssh-client
+            displayName: "Install cloudflared, sshpass, openssh"
+
+          - script: |
+              set -euo pipefail
+              sshpass -e ssh \
+                -o User=dev-test \
+                -o PreferredAuthentications=password \
+                -o StrictHostKeyChecking=no \
+                -o ProxyCommand="cloudflared access ssh --hostname master-ssh.hstdigital.dpdns.org" \
+                master-ssh.hstdigital.dpdns.org \
+                "export HST_NUGET_PAT='$(HST_NUGET_PAT)' CENTRAL_DB_CONNECTION='$(CENTRAL_DB_CONNECTION)' \
+                        TENANT_DB_HOST='$(TENANT_DB_HOST)' TENANT_DB_USERNAME='$(TENANT_DB_USERNAME)' TENANT_DB_PASSWORD='$(TENANT_DB_PASSWORD)' \
+                        ENCRYPTION_KEY='$(ENCRYPTION_KEY)' JWT_SECRET_KEY='$(JWT_SECRET_KEY)' \
+                        RABBITMQ_HOST='$(RABBITMQ_HOST)' RABBITMQ_USERNAME='$(RABBITMQ_USERNAME)' RABBITMQ_PASSWORD='$(RABBITMQ_PASSWORD)'; \
+                 cd $(SERVER_PATH) && git fetch origin develop && git switch develop && git pull --ff-only origin develop && \
+                 CONFIRM_PRODUCTION=yes STACK=$(STACK_NAME) STACK_FILE=deployments/dev-app-stack.yml IMAGE_TAG=dev ./deployments/manual-deploy.sh"
+            displayName: "Deploy dev"
+            env:
+              SSHPASS: $(SSH_PASSWORD)
+              CF_ACCESS_CLIENT_ID: $(CF_ACCESS_CLIENT_ID)
+              CF_ACCESS_CLIENT_SECRET: $(CF_ACCESS_CLIENT_SECRET)

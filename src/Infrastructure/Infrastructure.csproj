@@ -1,0 +1,37 @@
+<!--
+  =============================================================================
+  FILE    : Infrastructure.csproj
+  LAYER   : Infrastructure (technical implementation details)
+  PURPOSE : Project file for EF Core DbContexts, entity configurations,
+            repositories, migrations, multi-tenant DB resolution, RabbitMQ /
+            MassTransit messaging, Outbox and security helpers.
+  WHY     : Everything that talks to the "outside world" (database, broker,
+            crypto) lives here so Domain/Application stay pure and testable.
+            References Application (to implement its interfaces) and through
+            it Domain. Must NOT reference WebAPI (ArchitecturalTests).
+  PACKAGES
+    - Microsoft.EntityFrameworkCore + Npgsql provider : PostgreSQL access.
+    - MassTransit                    : RabbitMQ consumers / publishing.
+    - HST.Shared.Database            : UnitOfWork<TContext> base class.
+    - HST.Shared.Messaging           : outbox processor, MultiTenantEvent.
+    - Microsoft.AspNetCore.Http      : IHttpContextAccessor for tenant lookup.
+  =============================================================================
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Application\Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="MassTransit" />
+    <PackageReference Include="MediatR" />
+    <PackageReference Include="Microsoft.AspNetCore.Http" />
+    <PackageReference Include="HST.Shared.Base" />
+    <PackageReference Include="HST.Shared.Database" />
+    <PackageReference Include="HST.Shared.ExceptionHandler" />
+    <PackageReference Include="HST.Shared.Messaging" />
+    <PackageReference Include="HST.Shared.Identity" />
+  </ItemGroup>
+</Project>

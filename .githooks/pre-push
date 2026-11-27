@@ -1,0 +1,25 @@
+#!/usr/bin/env sh
+# =============================================================================
+# FILE    : .githooks/pre-push
+# PURPOSE : Heavier checks that run BEFORE `git push`:
+#             - vulnerable package audit (make audit-strict)
+#             - full build (make build)
+#             - all tests (make test)
+# WHY     : Nothing broken or insecure reaches the shared remote branch.
+# ENABLE  : make hooks
+# =============================================================================
+set -eu
+
+if command -v make >/dev/null 2>&1; then
+  MAKE_CMD=make
+elif command -v mingw32-make >/dev/null 2>&1; then
+  MAKE_CMD=mingw32-make
+else
+  echo "No make executable found (make or mingw32-make)." >&2
+  exit 1
+fi
+
+echo "Running pre-push checks: audit + build + test"
+"$MAKE_CMD" audit-strict
+"$MAKE_CMD" build
+"$MAKE_CMD" test

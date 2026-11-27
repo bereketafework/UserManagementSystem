@@ -1,0 +1,78 @@
+#!/usr/bin/env sh
+# =============================================================================
+# FILE    : .githooks/pre-commit
+# PURPOSE : Fast quality gate that runs BEFORE every commit:
+#             1. Blocks unresolved merge-conflict markers.
+#             2. Blocks files larger than 5 MB.
+#             3. Scans for secrets with gitleaks (if installed).
+#             4. Only the configured DB-migration owner may commit migrations.
+#             5. `make format-check` + `make build-strict` (zero warnings).
+# WHY     : Catches broken / unformatted / leaking code on the developer's
+#           machine instead of in CI or code review.
+# ENABLE  : make hooks
+# MIGRATION OWNER: git config hooks.dbMigrationOwner "owner@hst-et.com"
+# =============================================================================
+set -eu
+
+if command -v make >/dev/null 2>&1; then
+  MAKE_CMD=make
+elif command -v mingw32-make >/dev/null 2>&1; then
+  MAKE_CMD=mingw32-make
+else
+  echo "No make executable found (make or mingw32-make)." >&2
+  exit 1
+fi
+
+echo "Running pre-commit checks"
+
+# 1. Unresolved merge conflicts
+if git grep --cached -nE '^(<<<<<<<|=======|>>>>>>>)' -- . >/dev/null 2>&1; then
+  echo "Commit blocked: unresolved merge conflict markers found in staged files." >&2
+  git grep --cached -nE '^(<<<<<<<|=======|>>>>>>>)' -- . || true
+  exit 1
+fi
+
+STAGED_FILES="$(git diff --cached --name-only --diff-filter=ACMR)"
+
+# 2. Large files
+MAX_FILE_SIZE_BYTES=5242880
+for file in $STAGED_FILES; do
+  if size=$(git cat-file -s ":$file" 2>/dev/null); then
+    if [ "$size" -gt "$MAX_FILE_SIZE_BYTES" ]; then
+      echo "Commit blocked: staged file exceeds 5 MB: $file" >&2
+      exit 1
+    fi
+  fi
+done
+
+# 3. Secret scanning
+if command -v gitleaks >/dev/null 2>&1; then
+  echo "Running gitleaks staged scan"
+  gitleaks protect --staged --redact
+else
+  echo "gitleaks not found; skipping secret scan"
+fi
+
+# 4. Migration ownership
+if echo "$STAGED_FILES" | grep -Eiq '(^|/)(Migrations|Database/Migrations)/'; then
+  DB_MIGRATION_OWNER="${DB_MIGRATION_OWNER:-$(git config --get hooks.dbMigrationOwner || true)}"
+  CURRENT_NAME="$(git config --get user.name || true)"
+  CURRENT_EMAIL="$(git config --get user.email || true)"
+
+  if [ -z "$DB_MIGRATION_OWNER" ]; then
+    echo "Commit blocked: migration files changed but DB migration owner is not configured." >&2
+    echo "Set once via: git config hooks.dbMigrationOwner '<owner-name-or-email>'" >&2
+    exit 1
+  fi
+
+  if ! printf '%s\n%s\n' "$CURRENT_NAME" "$CURRENT_EMAIL" | grep -Fqi "$DB_MIGRATION_OWNER"; then
+    echo "Commit blocked: only the configured DB migration owner can commit migration changes." >&2
+    echo "Configured owner: $DB_MIGRATION_OWNER" >&2
+    echo "Current committer: $CURRENT_NAME <$CURRENT_EMAIL>" >&2
+    exit 1
+  fi
+fi
+
+# 5. Format + strict build
+"$MAKE_CMD" format-check
+"$MAKE_CMD" build-strict

@@ -1,0 +1,40 @@
+<!--
+  =============================================================================
+  FILE    : WebApiTests.csproj
+  LAYER   : tests
+  PURPOSE : API / integration tests that start the REAL WebAPI in memory
+            (WebApplicationFactory) and call endpoints over HTTP, plus fast
+            unit tests for Domain entities.
+  WHY     : Proves an endpoint works end-to-end: routing, auth, tenant
+            resolution, validation, handler, EF Core, PostgreSQL.
+  NEEDS   : PostgreSQL from appsettings.Test.json with Central + Tenant
+            migrations generated (see README "First run"). Unit tests under
+            Order/OrderEntityTests.cs need nothing.
+  PACKAGES: Mvc.Testing (in-memory server), Respawn (reset DB between tests),
+            Shouldly (assertions), xUnit.
+  =============================================================================
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- Relaxed style rules for test code only -->
+    <NoWarn>$(NoWarn);IDE0007;IDE0008;IDE0017;S3358;S6562;CA1707</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Respawn" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\Infrastructure\Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\WebAPI\WebAPI.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,34 @@
+<!--
+  =============================================================================
+  FILE    : Application.csproj
+  LAYER   : Application (use cases / orchestration)
+  PURPOSE : Project file for CQRS commands, queries, handlers, validators, DTOs
+            and the INTERFACES that Infrastructure must implement
+            (Abstractions/Interfaces).
+  WHY     : References ONLY Domain (never Infrastructure or WebAPI - enforced by
+            ArchitecturalTests). Packages:
+              - MediatR                      : command/query dispatch + pipeline.
+              - FluentValidation(+DI)        : request validators.
+              - HST.Shared.Database          : IUnitOfWork base contract.
+              - HST.Shared.Messaging         : OutboxMessage model.
+              - HST.Shared.Dtos              : PaginatedResponseDto.
+              - HST.Shared.ExceptionHandler  : NotFound/BadRequest exceptions.
+              - HST.Shared.Identity          : tenant enums used by events.
+  =============================================================================
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Domain\Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MediatR" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+    <PackageReference Include="HST.Shared.Database" />
+    <PackageReference Include="HST.Shared.Messaging" />
+    <PackageReference Include="HST.Shared.Dtos" />
+    <PackageReference Include="HST.Shared.ExceptionHandler" />
+    <PackageReference Include="HST.Shared.Identity" />
+  </ItemGroup>
+</Project>

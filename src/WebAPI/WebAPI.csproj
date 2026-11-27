@@ -1,0 +1,33 @@
+<!--
+  =============================================================================
+  FILE    : WebAPI.csproj
+  LAYER   : WebAPI (presentation / delivery - the outermost layer)
+  PURPOSE : The runnable ASP.NET Core host: controllers, HTTP contracts,
+            middleware, authentication, Swagger, appsettings.
+  WHY     : References Application (send commands/queries) and Infrastructure
+            (only to call AddInfrastructure() at startup - composition root).
+            Packages:
+              - Swashbuckle + OpenApi            : Swagger UI / OpenAPI doc.
+              - JwtBearer                        : validates access tokens.
+              - EntityFrameworkCore.Design       : required by `dotnet ef`
+                                                   (this is the startup project).
+              - HST.Shared.ExceptionHandler      : global exception middleware.
+  =============================================================================
+-->
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\Application\Application.csproj" />
+    <ProjectReference Include="..\Infrastructure\Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Swashbuckle.AspNetCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="HST.Shared.ExceptionHandler" />
+  </ItemGroup>
+</Project>

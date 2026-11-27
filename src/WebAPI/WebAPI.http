@@ -1,0 +1,55 @@
+# =============================================================================
+# FILE    : WebAPI.http
+# PURPOSE : Ready-to-click HTTP requests for manual testing inside VS Code
+#           (REST Client extension) or Visual Studio / Rider.
+# WHY     : Faster than Postman for quick checks; lives next to the code and
+#           is reviewed together with endpoint changes.
+# USAGE   : run `make run-dev`, set @token / @tenantId, click "Send Request".
+# =============================================================================
+@host = https://localhost:9501
+@base = {{host}}/template-service/tenant/protected/api/v1
+@token = replace-with-access-token
+@tenantId = 00000000-0000-0000-0000-000000000000
+@orderId = 00000000-0000-0000-0000-000000000000
+
+### Health check (no auth, no tenant)
+GET {{host}}/health
+
+### List orders (paged, optional search & status)
+GET {{base}}/orders?pageNumber=1&pageSize=10&search=&status=Draft
+Authorization: Bearer {{token}}
+X-Tenant-Id: {{tenantId}}
+
+### Get order by id
+GET {{base}}/orders/{{orderId}}
+Authorization: Bearer {{token}}
+X-Tenant-Id: {{tenantId}}
+
+### Create order (201)
+POST {{base}}/orders
+Authorization: Bearer {{token}}
+X-Tenant-Id: {{tenantId}}
+Content-Type: application/json
+
+{
+  "orderNumber": "ORD-0001",
+  "customerName": "Abebe Kebede",
+  "orderDate": "2026-11-23T00:00:00Z",
+  "totalAmount": 1500.50,
+  "notes": "First order"
+}
+
+### Update order (PATCH - only sent fields change)
+PATCH {{base}}/orders/{{orderId}}
+Authorization: Bearer {{token}}
+X-Tenant-Id: {{tenantId}}
+Content-Type: application/json
+
+{
+  "status": "Submitted"
+}
+
+### Delete order (204, soft delete)
+DELETE {{base}}/orders/{{orderId}}
+Authorization: Bearer {{token}}
+X-Tenant-Id: {{tenantId}}

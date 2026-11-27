@@ -1,0 +1,44 @@
+<!--
+  =============================================================================
+  FILE    : Directory.Build.props
+  PURPOSE : Common MSBuild properties applied AUTOMATICALLY to every .csproj in
+            this folder tree (src/* and tests/*).
+  WHY     : Instead of repeating TargetFramework, Nullable, analyzer settings in
+            each project file, we declare them once here. MSBuild walks up the
+            directory tree and imports the first Directory.Build.props it finds.
+  KEY SETTINGS
+    - TargetFramework net10.0      : all projects build on .NET 10.
+    - Nullable enable              : compiler warns on possible null usage.
+    - AnalysisMode All             : every .NET analyzer rule is on (fine-tuned
+                                     in .editorconfig).
+    - TreatWarningsAsErrors        : "zero warnings" team rule - a warning
+                                     breaks the build.
+    - EnforceCodeStyleInBuild      : .editorconfig style rules run on build/CI,
+                                     not only inside the IDE.
+    - SonarAnalyzer.CSharp         : extra static analysis (S-rules) for every
+                                     project; version lives in
+                                     Directory.Packages.props.
+  =============================================================================
+-->
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>All</AnalysisMode>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- NU1903: known-vulnerable transitive package warning. Track it with `make audit` instead of failing builds. -->
+    <NoWarn>$(NoWarn);NU1903</NoWarn>
+  </PropertyGroup>
+
+  <!-- Sonar analyzer for every project (excluded from docker-compose .dcproj projects). -->
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' != '.dcproj'">
+    <PackageReference Include="SonarAnalyzer.CSharp">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+</Project>
