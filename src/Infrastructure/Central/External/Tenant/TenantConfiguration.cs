@@ -14,12 +14,23 @@ namespace Infrastructure.Central.External.Tenant;
 
 internal sealed class TenantConfiguration : IEntityTypeConfiguration<TenantEntity>
 {
+    // PostgreSQL sequence that hands out tenant identifiers (see CentralDbContext).
+    public const string IdentifierSequence = "TenantIdentifiers";
+
     public void Configure(EntityTypeBuilder<TenantEntity> builder)
     {
         builder.HasKey(e => e.TenantId);
         builder.Property(e => e.TenantId).ValueGeneratedNever();
 
         builder.Property(e => e.Name).IsRequired().HasMaxLength(200);
+        builder.Property(e => e.DisplayName).IsRequired().HasMaxLength(TenantEntity.DisplayNameMaxLength);
+        builder.Property(e => e.TimeZone).HasMaxLength(TenantEntity.TimeZoneMaxLength);
+        builder.Property(e => e.DefaultLocale).HasMaxLength(TenantEntity.DefaultLocaleMaxLength);
+
+        // The identifier and database name must never be shared by two tenants.
+        builder.HasIndex(e => e.Identifier).IsUnique();
+        builder.HasIndex(e => e.Name).IsUnique();
+        builder.HasIndex(e => e.Status);
 
         builder.Property(e => e.SharedDatabaseServer)
             .HasColumnName("SharedDbServer");

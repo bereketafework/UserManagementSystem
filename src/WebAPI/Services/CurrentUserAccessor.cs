@@ -8,7 +8,7 @@
 // =============================================================================
 using System.Security.Claims;
 using Application.Abstractions.Interfaces;
-using Shared.ExceptionHandler.Exceptions;
+using Domain.Common.Exceptions;
 
 namespace WebAPI.Services;
 

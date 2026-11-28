@@ -10,7 +10,6 @@
 // =============================================================================
 using Application.Abstractions.Interfaces;
 using Domain.Central.External.Tenant;
-using HST.Common.Identity.Enums;
 using Infrastructure.Central.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -26,7 +25,7 @@ public sealed class TenantMigrationRunner(
     {
         List<TenantEntity> tenants = await centralDb.Tenants
             .AsNoTracking()
-            .Where(t => t.Status == TenantStatusType.Active)
+            .Where(t => t.Status == TenantStatus.Active)
             .ToListAsync(ct);
 
         List<Exception> failures = [];

@@ -12,13 +12,12 @@
 //           (controller). This is the reference implementation to copy for
 //           new "create" use cases.
 // =============================================================================
-using System.Text.Json;
 using Application.Abstractions.Interfaces;
+using Application.Abstractions.Messaging;
 using Application.MultiTenants.Order.Events;
+using Domain.Common.Exceptions;
 using Domain.MultiTenants.Order;
-using HST.Common.Messaging.Models;
 using MediatR;
-using Shared.ExceptionHandler.Exceptions;
 
 namespace Application.MultiTenants.Order.CreateOrder;
 
@@ -66,16 +65,6 @@ public sealed class CreateOrderCommandHandler(
     {
         var payload = new OrderCreatedEvent(order.Id, tenantId, order.OrderNumber, order.TotalAmount, DateTime.UtcNow);
 
-        return new OutboxMessage
-        {
-            Id = Guid.NewGuid(),
-            Type = typeof(OrderCreatedEvent).AssemblyQualifiedName!,
-            Data = JsonSerializer.Serialize(payload),
-            TenantId = tenantId,
-            IsCentral = false,
-            RoutingKey = OrderEventRoutes.OrderCreated,
-            ExchangeName = OrderEventRoutes.Exchange,
-            OccurredAt = payload.OccurredAt,
-        };
+        return OutboxMessage.Create(payload, OrderEventRoutes.Exchange, OrderEventRoutes.OrderCreated, tenantId);
     }
 }

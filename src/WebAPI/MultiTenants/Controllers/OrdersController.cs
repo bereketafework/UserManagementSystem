@@ -9,13 +9,15 @@
 //             DELETE /orders/{id}       -> DeleteOrderCommand  (204 / 404)
 // WHY / RULES
 //   - THIN controller: map HTTP contract -> command/query -> IMediator.Send.
-//     No business logic, no DbContext, no try/catch (the HST exception
-//     middleware turns exceptions into proper HTTP error responses).
-//   - Routes come from MultiTenantApiRoutes (never hard-coded strings).
+//     No business logic, no DbContext, no try/catch (GlobalExceptionHandler
+//     turns exceptions into ProblemDetails HTTP error responses).
+//   - Routes come from MultiTenantApiRoutes (never hard-coded strings):
+//     [Route(Orders)] on the controller, relative templates on actions.
 //   - [Authorize] by default; tenant is resolved by TenantContextMiddleware
 //     from the JWT `tenant_id` claim or the X-Tenant-Id header.
 //   - [ProducesResponseType] documents responses in Swagger.
 // =============================================================================
+using Application.Abstractions.DTOs;
 using Application.MultiTenants.Order;
 using Application.MultiTenants.Order.CreateOrder;
 using Application.MultiTenants.Order.DeleteOrder;
@@ -23,7 +25,6 @@ using Application.MultiTenants.Order.GetOrderById;
 using Application.MultiTenants.Order.ListOrders;
 using Application.MultiTenants.Order.UpdateOrder;
 using Domain.MultiTenants.Order;
-using HST.Shared.Dtos.Pagination;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -34,9 +35,10 @@ namespace WebAPI.MultiTenants.Controllers;
 [Authorize]
 [ApiController]
 [Produces("application/json")]
+[Route(MultiTenantApiRoutes.Orders)]
 public sealed class OrdersController(IMediator mediator) : ControllerBase
 {
-    [HttpGet(MultiTenantApiRoutes.Orders)]
+    [HttpGet]
     [ProducesResponseType<PaginatedResponseDto<OrderDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
         [FromQuery] int pageNumber = 1,
@@ -50,7 +52,7 @@ public sealed class OrdersController(IMediator mediator) : ControllerBase
         return Ok(result);
     }
 
-    [HttpGet(MultiTenantApiRoutes.OrderById, Name = nameof(GetById))]
+    [HttpGet(MultiTenantApiRoutes.ById, Name = nameof(GetById))]
     [ProducesResponseType<OrderDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken = default)
@@ -59,7 +61,7 @@ public sealed class OrdersController(IMediator mediator) : ControllerBase
         return Ok(order);
     }
 
-    [HttpPost(MultiTenantApiRoutes.Orders)]
+    [HttpPost]
     [ProducesResponseType<OrderDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -78,7 +80,7 @@ public sealed class OrdersController(IMediator mediator) : ControllerBase
         return CreatedAtRoute(nameof(GetById), new { id = created.Id }, created);
     }
 
-    [HttpPatch(MultiTenantApiRoutes.OrderById)]
+    [HttpPatch(MultiTenantApiRoutes.ById)]
     [ProducesResponseType<OrderDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -98,7 +100,7 @@ public sealed class OrdersController(IMediator mediator) : ControllerBase
         return Ok(updated);
     }
 
-    [HttpDelete(MultiTenantApiRoutes.OrderById)]
+    [HttpDelete(MultiTenantApiRoutes.ById)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken = default)

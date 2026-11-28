@@ -2,12 +2,12 @@
 // FILE    : ListOrdersQuery.cs
 // LAYER   : Application -> MultiTenants -> Order -> ListOrders
 // PURPOSE : Paged + searchable + filterable list query.
-// WHY     : Every HST list endpoint is paginated and returns the shared
-//           PaginatedResponseDto<T> (HST.Shared.Dtos) so all front-ends can use
+// WHY     : Every list endpoint is paginated and returns the shared
+//           PaginatedResponseDto<T> (Abstractions/DTOs) so all front-ends can use
 //           one table/pager component.
 // =============================================================================
+using Application.Abstractions.DTOs;
 using Domain.MultiTenants.Order;
-using HST.Shared.Dtos.Pagination;
 using MediatR;
 
 namespace Application.MultiTenants.Order.ListOrders;

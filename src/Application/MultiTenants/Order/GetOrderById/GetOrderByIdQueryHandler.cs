@@ -2,13 +2,13 @@
 // FILE    : GetOrderByIdQueryHandler.cs
 // LAYER   : Application -> MultiTenants -> Order -> GetOrderById
 // PURPOSE : Returns the order DTO, or throws NotFoundException (-> HTTP 404 via
-//           the HST shared exception middleware).
-// WHY     : Throwing typed HST exceptions keeps controllers free of
+//           the global exception handler).
+// WHY     : Throwing typed exceptions keeps controllers free of
 //           if/else status-code logic.
 // =============================================================================
+using Domain.Common.Exceptions;
 using Domain.MultiTenants.Order;
 using MediatR;
-using Shared.ExceptionHandler.Exceptions;
 
 namespace Application.MultiTenants.Order.GetOrderById;
 

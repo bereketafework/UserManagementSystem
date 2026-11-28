@@ -4,7 +4,7 @@
 // PURPOSE : `AddSecurity()` - validates and loads the encryption key at
 //           startup (fail fast if missing) and registers security services.
 // WHY     : A missing key should stop the app at boot, not corrupt data later.
-// EXTEND  : register the HST authorization client / token provider here when
+// EXTEND  : register an authorization client / token provider here when
 //           the service needs permission checks (see STRUCTURE.md "Optional").
 // =============================================================================
 using Microsoft.Extensions.Configuration;

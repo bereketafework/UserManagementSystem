@@ -1,7 +1,7 @@
 # =============================================================================
 # FILE    : .editorconfig
-# PURPOSE : Team-wide C# code-style and analyzer rules (copied verbatim from
-#           hst-audit-service so every HST service shares ONE standard).
+# PURPOSE : C# code-style and analyzer rules shared by every service created
+#           from this template, so they all follow ONE standard.
 # WHY     : Directory.Build.props sets EnforceCodeStyleInBuild=true and
 #           TreatWarningsAsErrors=true, so the rules below are enforced by
 #           `dotnet build` itself, not just by the IDE. Examples:

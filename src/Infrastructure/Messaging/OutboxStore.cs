@@ -1,7 +1,7 @@
 // =============================================================================
 // FILE    : OutboxStore.cs
 // LAYER   : Infrastructure -> Messaging
-// PURPOSE : Implements HST IOutboxStore - the database operations the HST
+// PURPOSE : Implements IOutboxStore - the database operations the
 //           OutboxProcessor needs: add, get pending batch, mark processed,
 //           increment retry. Works against ANY connection string (central or
 //           any tenant).
@@ -9,8 +9,7 @@
 //           request-scoped TenantDbContext; this class opens the right
 //           DbContext per call and disposes it afterwards.
 // =============================================================================
-using HST.Common.Messaging.Abstractions;
-using HST.Common.Messaging.Models;
+using Application.Abstractions.Messaging;
 using Infrastructure.Central.Database;
 using Infrastructure.MultiTenants.Database;
 using Microsoft.EntityFrameworkCore;

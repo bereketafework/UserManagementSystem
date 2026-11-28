@@ -2,6 +2,8 @@
 // FILE    : TestDatabaseManager.cs
 // LAYER   : tests -> WebApiTests -> Infrastructure
 // PURPOSE : Keeps test databases clean:
+//             - InitializeAsync : creates/migrates the CENTRAL test DB once per
+//                                 test run (no manual `dotnet ef` step needed)
 //             - ResetAsync   : wipes CENTRAL DB rows after each test (Respawn,
 //                              keeps schema + __EFMigrationsHistory)
 //             - CleanupAsync : DROPs every tenant DB created by the tests
@@ -10,6 +12,8 @@
 //           and independent of execution order.
 // =============================================================================
 using System.Globalization;
+using Infrastructure.Central.Database;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 using Respawn;
@@ -25,9 +29,37 @@ public class TestDatabaseManager
     private readonly string _tenantDbPassword;
     private readonly string _tenantDbPrefix;
 
+    private static readonly SemaphoreSlim MigrationLock = new(1, 1);
+    private static bool _centralMigrated;
+
     private Respawner? _respawner;
 
     private static readonly string[] Schemas = ["public"];
+
+    // Creates the central test DB if missing and applies pending migrations - once per test run.
+    private static async Task EnsureCentralDatabaseMigratedAsync(string connectionString)
+    {
+        await MigrationLock.WaitAsync();
+        try
+        {
+            if (_centralMigrated)
+            {
+                return;
+            }
+
+            DbContextOptions<CentralDbContext> options = new DbContextOptionsBuilder<CentralDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+
+            await using var centralDb = new CentralDbContext(options);
+            await centralDb.Database.MigrateAsync();
+            _centralMigrated = true;
+        }
+        finally
+        {
+            MigrationLock.Release();
+        }
+    }
 
     public TestDatabaseManager(IConfiguration config)
     {
@@ -43,13 +75,18 @@ public class TestDatabaseManager
 
     public async Task InitializeAsync()
     {
+        await EnsureCentralDatabaseMigratedAsync(_centralConnectionString);
+
         await using var conn = new NpgsqlConnection(_centralConnectionString);
         await conn.OpenAsync();
 
         _respawner = await Respawner.CreateAsync(conn, new RespawnerOptions
         {
             DbAdapter = DbAdapter.Postgres,
-            SchemasToInclude = Schemas
+            SchemasToInclude = Schemas,
+
+            // Keep the migration history, otherwise the next run re-applies every migration.
+            TablesToIgnore = ["__EFMigrationsHistory"],
         });
     }
 

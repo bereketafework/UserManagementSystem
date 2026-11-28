@@ -9,9 +9,9 @@
 //           transaction is needed here.
 // =============================================================================
 using Application.Abstractions.Interfaces;
+using Domain.Common.Exceptions;
 using Domain.MultiTenants.Order;
 using MediatR;
-using Shared.ExceptionHandler.Exceptions;
 
 namespace Application.MultiTenants.Order.UpdateOrder;
 

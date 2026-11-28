@@ -66,7 +66,8 @@ add-central-migration:
 		--context CentralDbContext \
 		--project $(INFRASTRUCTURE_PROJECT) \
 		--startup-project $(WEBAPI_PROJECT) \
-		--output-dir Central/Database/Migrations
+		--output-dir Central/Database/Migrations \
+		-- --environment Development
 
 add-tenant-migration:
 	$(if $(strip $(NAME)),,$(error NAME is required: make add-tenant-migration NAME=InitialCreate))
@@ -74,28 +75,29 @@ add-tenant-migration:
 		--context TenantDbContext \
 		--project $(INFRASTRUCTURE_PROJECT) \
 		--startup-project $(WEBAPI_PROJECT) \
-		--output-dir MultiTenants/Database/Migrations
+		--output-dir MultiTenants/Database/Migrations \
+		-- --environment Development
 
 migrate-central-dev:
 	dotnet ef database update \
 		--context CentralDbContext \
 		--project $(INFRASTRUCTURE_PROJECT) \
 		--startup-project $(WEBAPI_PROJECT) \
-		--environment Development
+		-- --environment Development
 
 migrate-central-staging:
 	dotnet ef database update \
 		--context CentralDbContext \
 		--project $(INFRASTRUCTURE_PROJECT) \
 		--startup-project $(WEBAPI_PROJECT) \
-		--environment Staging
+		-- --environment Staging
 
 migrate-central-prod:
 	dotnet ef database update \
 		--context CentralDbContext \
 		--project $(INFRASTRUCTURE_PROJECT) \
 		--startup-project $(WEBAPI_PROJECT) \
-		--environment Production
+		-- --environment Production
 
 migrate-tenant-dev:
 	dotnet run --project $(WEBAPI_PROJECT) --launch-profile WebAPI-Dev -- migrate-all-tenants

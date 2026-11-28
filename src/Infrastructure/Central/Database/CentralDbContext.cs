@@ -3,17 +3,18 @@
 // LAYER   : Infrastructure -> Central -> Database
 // PURPOSE : EF Core context for the service's single CENTRAL database.
 // WHAT LIVES IN CENTRAL DB
-//   - Tenants        : local copy of tenants (from Identity Service events)
+//   - Tenants        : local copy of tenants (from identity service events)
 //   - OutboxMessages : CENTRAL integration events waiting to be published
 //   (add here anything that is shared by all tenants, never tenant data)
-// WHY     : HST per-database multi-tenancy = 1 central DB + 1 DB per tenant.
+// WHY     : Per-database multi-tenancy = 1 central DB + 1 DB per tenant.
 //           OnModelCreating only applies IEntityTypeConfiguration classes whose
 //           namespace contains "Central", so tenant tables never leak in here.
 // MIGRATIONS: make add-central-migration NAME=xxx -> Central/Database/Migrations
 // =============================================================================
 using Domain.Central.External.Tenant;
+using Infrastructure.Central.External.Tenant;
 using Microsoft.EntityFrameworkCore;
-using OutboxMessageEntity = HST.Common.Messaging.Models.OutboxMessage;
+using OutboxMessageEntity = Application.Abstractions.Messaging.OutboxMessage;
 
 namespace Infrastructure.Central.Database;
 
@@ -35,6 +36,9 @@ public sealed class CentralDbContext : DbContext
         modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(CentralDbContext).Assembly,
             type => type.Namespace?.Contains("Central", StringComparison.Ordinal) == true);
+
+        // Tenant identifiers for self-registered tenants start at 1000.
+        modelBuilder.HasSequence<int>(TenantConfiguration.IdentifierSequence).StartsAt(1000);
 
         base.OnModelCreating(modelBuilder);
     }

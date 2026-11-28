@@ -6,8 +6,8 @@
 // WHY     : Domain rules are the most valuable code to test and the cheapest:
 //           these run in milliseconds anywhere (no PostgreSQL needed).
 // =============================================================================
+using Domain.Common.Exceptions;
 using Domain.MultiTenants.Order;
-using Shared.ExceptionHandler.Exceptions;
 using Shouldly;
 
 namespace WebApiTests.Order;

@@ -15,6 +15,18 @@ public interface ITenantRepository
 
     Task<TenantEntity?> GetByIdAsync(Guid tenantId, CancellationToken ct = default);
 
+    Task<bool> ExistsByDisplayNameAsync(string displayName, CancellationToken ct = default);
+
+    // Next unique numeric identifier (database sequence - safe under concurrency).
+    Task<int> NextIdentifierAsync(CancellationToken ct = default);
+
+    Task<(IReadOnlyList<TenantEntity> Items, int Total)> SearchPaginatedAsync(
+        string? searchTerm,
+        TenantStatus? status,
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default);
+
     Task UpdateAsync(TenantEntity entity, CancellationToken ct = default);
 
     Task DeleteAsync(TenantEntity entity, CancellationToken ct = default);

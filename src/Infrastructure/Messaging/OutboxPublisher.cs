@@ -9,10 +9,8 @@
 //           OWN DbContext - for "data + event in one transaction" use
 //           ITenantUnitOfWork.AddToOutboxAsync instead.
 // =============================================================================
-using System.Text.Json;
 using Application.Abstractions.Interfaces;
-using HST.Common.Messaging.Abstractions;
-using HST.Common.Messaging.Models;
+using Application.Abstractions.Messaging;
 
 namespace Infrastructure.Messaging;
 
@@ -33,7 +31,7 @@ public sealed class OutboxPublisher(
         if (isCentralEvent)
         {
             string centralConnection = await connectionResolver.GetCurrentConnectionAsync(null, true, ct);
-            await outboxStore.AddAsync(centralConnection, CreateMessage(message, routingKey, exchangeName, null), ct);
+            await outboxStore.AddAsync(centralConnection, OutboxMessage.Create(message, exchangeName, routingKey, null), ct);
             return;
         }
 
@@ -56,23 +54,7 @@ public sealed class OutboxPublisher(
         foreach (Guid tenantId in targetTenantIds)
         {
             string tenantConnection = await connectionResolver.GetCurrentConnectionAsync(tenantId, false, ct);
-            await outboxStore.AddAsync(tenantConnection, CreateMessage(message, routingKey, exchangeName, tenantId), ct);
+            await outboxStore.AddAsync(tenantConnection, OutboxMessage.Create(message, exchangeName, routingKey, tenantId), ct);
         }
-    }
-
-    private static OutboxMessage CreateMessage<T>(T message, string routingKey, string exchangeName, Guid? tenantId)
-        where T : class
-    {
-        return new OutboxMessage
-        {
-            Id = Guid.NewGuid(),
-            Type = typeof(T).AssemblyQualifiedName!,
-            Data = JsonSerializer.Serialize(message),
-            TenantId = tenantId ?? Guid.Empty,
-            IsCentral = tenantId is null,
-            RoutingKey = routingKey,
-            ExchangeName = exchangeName,
-            OccurredAt = DateTime.UtcNow,
-        };
     }
 }

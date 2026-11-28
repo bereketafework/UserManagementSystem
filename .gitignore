@@ -2,7 +2,7 @@
 # FILE    : .gitignore
 # PURPOSE : Keeps build output (bin/obj), IDE files, test results, coverage
 #           reports, user secrets and local artifacts out of Git.
-# WHY     : Standard Visual Studio / .NET ignore list used by all HST services.
+# WHY     : Standard Visual Studio / .NET ignore list.
 # =============================================================================
 
 ## Ignore Visual Studio temporary files, build results, and

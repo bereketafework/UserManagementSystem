@@ -1,0 +1,60 @@
+# =============================================================================
+# FILE    : .github/workflows/ci.yml
+# PURPOSE : Continuous integration on every push and pull request:
+#             1. restore (nuget.org only - no secrets needed)
+#             2. zero-warning Release build (TreatWarningsAsErrors is on)
+#             3. ALL tests: architecture, unit and API tests against a
+#                throw-away PostgreSQL container (the test fixture creates
+#                and migrates the central test DB, tests provision tenant DBs)
+# WHY     : Broken layering, style violations, failing domain rules or broken
+#           endpoints are caught before merge.
+# DEPLOY  : Add a job that SSHes into your Swarm manager and runs
+#           deployments/manual-deploy.sh (secrets from repository secrets).
+# =============================================================================
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Override the placeholders in appsettings.Test.json (Section__Key).
+      ConnectionStrings__CentralDatabase: Host=localhost;Port=5432;Database=template_service_central_test_db;Username=postgres;Password=ci-only-password
+      TenantDatabase__Password: ci-only-password
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore template-service.sln
+
+      - name: Build (zero warnings)
+        run: dotnet build template-service.sln --configuration Release --no-restore
+
+      - name: Tests
+        run: dotnet test template-service.sln --configuration Release --no-build

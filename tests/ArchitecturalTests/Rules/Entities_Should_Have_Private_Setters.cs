@@ -9,7 +9,7 @@
 //           and are intentionally excluded.)
 // =============================================================================
 using System.Reflection;
-using HST.Common.Base;
+using Domain.Common;
 using Shouldly;
 using Xunit;
 
@@ -22,7 +22,7 @@ public class EntitiesShouldHavePrivateSetters
     {
         Assembly domain = AssemblyResolver.Load(AssemblyResolver.Domain);
 
-        List<string> violations = domain.GetTypes()
+        var violations = domain.GetTypes()
             .Where(t => t.IsClass && !t.IsAbstract && typeof(BaseEntity).IsAssignableFrom(t))
             .SelectMany(t => t
                 .GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)

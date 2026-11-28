@@ -11,10 +11,9 @@
             it Domain. Must NOT reference WebAPI (ArchitecturalTests).
   PACKAGES
     - Microsoft.EntityFrameworkCore + Npgsql provider : PostgreSQL access.
-    - MassTransit                    : RabbitMQ consumers / publishing.
-    - HST.Shared.Database            : UnitOfWork<TContext> base class.
-    - HST.Shared.Messaging           : outbox processor, MultiTenantEvent.
-    - Microsoft.AspNetCore.Http      : IHttpContextAccessor for tenant lookup.
+    - MassTransit + MassTransit.RabbitMQ : RabbitMQ consumers / publishing
+                                       (outbox processor lives in Messaging/).
+    - FrameworkReference AspNetCore.App : IHttpContextAccessor for tenant lookup.
   =============================================================================
 -->
 <Project Sdk="Microsoft.NET.Sdk">
@@ -26,12 +25,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="MassTransit" />
+    <PackageReference Include="MassTransit.RabbitMQ" />
     <PackageReference Include="MediatR" />
-    <PackageReference Include="Microsoft.AspNetCore.Http" />
-    <PackageReference Include="HST.Shared.Base" />
-    <PackageReference Include="HST.Shared.Database" />
-    <PackageReference Include="HST.Shared.ExceptionHandler" />
-    <PackageReference Include="HST.Shared.Messaging" />
-    <PackageReference Include="HST.Shared.Identity" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

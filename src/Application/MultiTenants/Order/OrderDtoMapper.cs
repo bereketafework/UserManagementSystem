@@ -2,7 +2,7 @@
 // FILE    : OrderDtoMapper.cs
 // LAYER   : Application -> MultiTenants -> Order   (SAMPLE FEATURE)
 // PURPOSE : Converts OrderEntity -> OrderDto (`order.ToDto()`).
-// WHY     : HST flow is "DTO -> Mapper -> Entity". Keeping the mapping in ONE
+// WHY     : The flow is "DTO -> Mapper -> Entity". Keeping the mapping in ONE
 //           place means a new field is added once, not in every handler.
 //           Hand-written mapping (no AutoMapper) = explicit, fast, debuggable.
 // =============================================================================

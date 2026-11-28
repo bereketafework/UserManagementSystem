@@ -9,8 +9,9 @@
 //           TenantMigrationRunner (deployments). Works for shared AND
 //           dedicated database servers.
 // EXTEND  : add reference-data seeding after MigrateAsync if your service needs
-//           default rows per tenant (see hst-audit-service ITenantDataSeeder).
+//           default rows per tenant (e.g. an ITenantDataSeeder you add).
 // =============================================================================
+using System.Globalization;
 using Application.Abstractions.Interfaces;
 using Domain.Central.External.Tenant;
 using Infrastructure.Central.Database;
@@ -23,6 +24,11 @@ public sealed class TenantDatabaseProvisioner(
     CentralDbContext centralDb,
     TenantDbOptions options) : ITenantDatabaseProvisioner
 {
+    public string BuildDatabaseName(int identifier)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{options.DatabasePrefix}{identifier}");
+    }
+
     public async Task ProvisionAsync(Guid tenantId, CancellationToken ct)
     {
         TenantEntity tenant = await GetTenantAsync(tenantId, ct);

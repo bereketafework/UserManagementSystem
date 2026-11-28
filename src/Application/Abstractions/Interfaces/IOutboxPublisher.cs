@@ -6,7 +6,7 @@
 // WHY     : Use it when the event is NOT part of the handler's own transaction
 //           (e.g. broadcast to all tenants). For "save data + publish event
 //           atomically" prefer ITenantUnitOfWork.AddToOutboxAsync instead.
-//           The HST OutboxProcessor background service later publishes the
+//           The OutboxProcessor background service later publishes the
 //           rows to RabbitMQ via MassTransit.
 // IMPL    : Infrastructure/Messaging/OutboxPublisher.cs
 // =============================================================================

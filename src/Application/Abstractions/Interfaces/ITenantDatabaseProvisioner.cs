@@ -11,6 +11,10 @@ namespace Application.Abstractions.Interfaces;
 
 public interface ITenantDatabaseProvisioner
 {
+    // Database name for a tenant identifier (configured prefix + identifier).
+    string BuildDatabaseName(int identifier);
+
+    // Idempotent: creates the database if missing, then applies pending migrations.
     Task ProvisionAsync(Guid tenantId, CancellationToken ct);
 
     Task MigrateAsync(Guid tenantId, CancellationToken ct);

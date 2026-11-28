@@ -8,9 +8,9 @@
 //           so deleted orders disappear from every query automatically.
 // =============================================================================
 using Application.Abstractions.Interfaces;
+using Domain.Common.Exceptions;
 using Domain.MultiTenants.Order;
 using MediatR;
-using Shared.ExceptionHandler.Exceptions;
 
 namespace Application.MultiTenants.Order.DeleteOrder;
 

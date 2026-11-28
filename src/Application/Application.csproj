@@ -9,11 +9,9 @@
             ArchitecturalTests). Packages:
               - MediatR                      : command/query dispatch + pipeline.
               - FluentValidation(+DI)        : request validators.
-              - HST.Shared.Database          : IUnitOfWork base contract.
-              - HST.Shared.Messaging         : OutboxMessage model.
-              - HST.Shared.Dtos              : PaginatedResponseDto.
-              - HST.Shared.ExceptionHandler  : NotFound/BadRequest exceptions.
-              - HST.Shared.Identity          : tenant enums used by events.
+            Shared building blocks (IUnitOfWork, OutboxMessage,
+            PaginatedResponseDto, DomainEventNotification) live in
+            Abstractions/; typed exceptions come from Domain/Common.
   =============================================================================
 -->
 <Project Sdk="Microsoft.NET.Sdk">
@@ -25,10 +23,5 @@
     <PackageReference Include="MediatR" />
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
-    <PackageReference Include="HST.Shared.Database" />
-    <PackageReference Include="HST.Shared.Messaging" />
-    <PackageReference Include="HST.Shared.Dtos" />
-    <PackageReference Include="HST.Shared.ExceptionHandler" />
-    <PackageReference Include="HST.Shared.Identity" />
   </ItemGroup>
 </Project>

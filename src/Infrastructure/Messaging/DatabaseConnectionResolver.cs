@@ -1,17 +1,15 @@
 // =============================================================================
 // FILE    : DatabaseConnectionResolver.cs
 // LAYER   : Infrastructure -> Messaging
-// PURPOSE : Implements HST IDatabaseConnectionResolver - tells the outbox
+// PURPOSE : Implements IDatabaseConnectionResolver - tells the outbox
 //           processor / publisher which databases exist:
 //             - central connection string
 //             - connection strings of ALL active tenants
 //             - connection string of ONE tenant
-// WHY     : The HST messaging library is generic; each service plugs in how
-//           its own tenants are stored. Reuses TenantConnectionStringHelper.
+// WHY     : The outbox code is generic; this class plugs in how this
+//           service stores its tenants. Reuses TenantConnectionStringHelper.
 // =============================================================================
 using Domain.Central.External.Tenant;
-using HST.Common.Identity.Enums;
-using HST.Common.Messaging.Abstractions;
 using Infrastructure.Central.Database;
 using Infrastructure.MultiTenants.Database.Services;
 using Microsoft.EntityFrameworkCore;
@@ -39,7 +37,7 @@ public sealed class DatabaseConnectionResolver(
 
         List<TenantEntity> activeTenants = await centralDb.Tenants
             .AsNoTracking()
-            .Where(t => t.Status == TenantStatusType.Active)
+            .Where(t => t.Status == TenantStatus.Active)
             .ToListAsync(ct);
 
         return activeTenants

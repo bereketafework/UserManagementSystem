@@ -8,7 +8,7 @@
 
 # Project Structure — file by file
 
-This template mirrors `hst-audit-service` and `identity-service`. Placeholder names:
+Placeholder names:
 `template-service` (routes, Docker, queues) and `template_service` (database names) — replaced by
 `rename-template.ps1` / `.sh`.
 
@@ -58,7 +58,7 @@ CleanArchtectureTemplate/
 ├── template-service.sln            Solution: groups the 4 src + 2 test projects
 ├── Directory.Build.props           Shared build settings for ALL projects (net10, nullable, warnings = errors)
 ├── Directory.Packages.props        Central NuGet versions (one place to upgrade)
-├── NuGet.config                    Package feeds (nuget.org + HST Azure feed, PAT from env var)
+├── NuGet.config                    Package feed (nuget.org only, source mapping)
 ├── .editorconfig                   Team code style + analyzer severities (enforced at build)
 ├── .gitignore                      Files Git must never track
 ├── Makefile                        Short commands: build, run, test, migrations, audit
@@ -66,9 +66,9 @@ CleanArchtectureTemplate/
 ├── README.md                       Quick start
 ├── STRUCTURE.md                    This document
 ├── .githooks/                      pre-commit, commit-msg, pre-push quality gates
-├── .github/                        Copilot / AI assistant rules
+├── .github/workflows/ci.yml        GitHub Actions: restore, strict build, tests
 ├── .vscode/tasks.json              Ctrl+Shift+B build task
-├── deployments/                    Dockerfile, Swarm stacks, Azure pipelines, deploy script
+├── deployments/                    Dockerfile, Swarm stacks, deploy script
 ├── docs/                           Guidelines, feature recipe, Postman collection
 ├── src/
 │   ├── Domain/                     Entities, enums, repository interfaces
@@ -89,8 +89,8 @@ CleanArchtectureTemplate/
 | `template-service.sln` | Visual Studio solution with `src` and `tests` solution folders. | Opens all 6 projects together; used by `dotnet build/test` and the Dockerfile restore step. | Adding a new project (rare). Renamed by the rename script. |
 | `Directory.Build.props` | MSBuild properties imported automatically by every `.csproj`. | One place for `net10.0`, `Nullable`, `AnalysisMode=All`, `TreatWarningsAsErrors`, `EnforceCodeStyleInBuild` and SonarAnalyzer → the **zero-warning** rule is enforced by the compiler. | .NET upgrade or a team-wide build rule. |
 | `Directory.Packages.props` | Central Package Management: every `PackageVersion`. | `.csproj` files contain no versions → all projects always use the same version; upgrade = one line. | Adding/upgrading a NuGet package. |
-| `NuGet.config` | Package sources + credentials. | HST.Shared.* libraries live on the private Azure DevOps feed. Password is `%HST_NUGET_PAT%` (environment variable) — **a PAT must never be committed**. `packageSourceMapping` pulls `HST.*` only from the HST feed (prevents dependency-confusion attacks). | New feed. |
-| `.editorconfig` | Formatting + analyzer severities (copied verbatim from hst-audit-service). | Same style in every service; violations break the build (file-scoped namespaces, `var` rules, …). | Only with team approval. |
+| `NuGet.config` | Package sources. | `<clear/>` + nuget.org only, so restores are identical on every machine; `packageSourceMapping` pins packages to that feed (prevents dependency-confusion attacks). No credentials needed. | Adding a private feed (map only your own prefix to it, token from an env var — **never commit a token**). |
+| `.editorconfig` | Formatting + analyzer severities. | Same style in every service; violations break the build (file-scoped namespaces, `var` rules, …). | Deliberately, for all services at once. |
 | `.gitignore` | Ignore list (bin/obj, IDE files, test results, coverage, `*.local.json`). | Keeps the repository clean and secrets out. | Rarely. |
 | `Makefile` | Named shortcuts for long `dotnet` / `dotnet ef` commands. | Same commands for everyone and for the git hooks; documents migration commands for Central vs Tenant DB. | New recurring command. |
 | `rename-template.ps1` / `rename-template.sh` | Find/replace `template-service` → your name, `template_service` → your_name, rename files. | Avoids missing a route prefix, queue name or DB name when creating a service. | Run once, then delete. |
@@ -120,10 +120,14 @@ Default build task (Ctrl+Shift+B) for `src/WebAPI`, errors shown in the Problems
 
 | File | What / Why |
 |---|---|
-| `Domain.csproj` | No project references; only `HST.Shared.Base` (BaseEntity), `HST.Shared.ExceptionHandler` (BadRequestException), `HST.Shared.Identity` (enums). No EF Core, no ASP.NET. |
-| `Central/External/Tenant/TenantEntity.cs` | Local copy of a tenant owned by Identity Service: status, DB name (`Name`), shared vs dedicated DB server and its connection data. Used to validate the tenant and build its connection string on every request. |
+| `Domain.csproj` | No project references and **no NuGet packages**. No EF Core, no ASP.NET. |
+| `Common/BaseEntity.cs` | Base of every entity: `Id` (Guid v7), CreatedAt/By, UpdatedAt/By, DeletedAt/By + `MarkAsDeleted()`, `RaiseDomainEvent()` / `GetDomainEvents()`. Private setters; audit fields are filled by the EF interceptor. |
+| `Common/IDomainEvent.cs` | Marker for in-process domain events (published by the unit of work after commit). |
+| `Common/Exceptions/AppExceptions.cs` | `AppException` + `BadRequest`/`Unauthorized`/`Forbidden`/`NotFound`/`Conflict`/`ValidationException`, each with a stable `ErrorCode`. Mapped to HTTP by `GlobalExceptionHandler`. |
+| `Central/External/Tenant/TenantStatus.cs` | `Pending`, `Active`, `Suspended`, `Deactivated` — only Active tenants are served, migrated and polled by the outbox. |
+| `Central/External/Tenant/TenantEntity.cs` | Local copy of a tenant owned by the identity service: status, DB name (`Name`), shared vs dedicated DB server and its connection data. Used to validate the tenant and build its connection string on every request. |
 | `Central/External/Tenant/ITenantRepository.cs` | Contract to read/write tenants in the central DB. Interface in Domain, implementation in Infrastructure. |
-| `MultiTenants/Order/OrderEntity.cs` | **Sample entity.** Inherits `BaseEntity` (Id, CreatedAt/By, UpdatedAt/By, DeletedAt/By, ScopeId, domain events). Private setters, private EF constructor, `Create(...)` factory, `Update(...)` (PATCH semantics), `ChangeStatus(...)` with allowed transitions, length constants reused by validators and EF config, UTC normalisation for PostgreSQL. |
+| `MultiTenants/Order/OrderEntity.cs` | **Sample entity.** Inherits `BaseEntity` (Id, CreatedAt/By, UpdatedAt/By, DeletedAt/By, domain events). Private setters, private EF constructor, `Create(...)` factory, `Update(...)` (PATCH semantics), `ChangeStatus(...)` with allowed transitions, length constants reused by validators and EF config, UTC normalisation for PostgreSQL. |
 | `MultiTenants/Order/OrderStatus.cs` | Enum with explicit values (safe to reorder). Stored as int, serialised as string. |
 | `MultiTenants/Order/IOrderRepository.cs` | What the use cases need from storage (get, exists, paged search, add, update). Never `SaveChanges`. |
 
@@ -133,7 +137,7 @@ Default build task (Ctrl+Shift+B) for `src/WebAPI`, errors shown in the Problems
 
 | File | What / Why |
 |---|---|
-| `Application.csproj` | References Domain only. MediatR, FluentValidation, HST Database/Messaging/Dtos/ExceptionHandler. |
+| `Application.csproj` | References Domain only. MediatR, FluentValidation. |
 | `ApplicationDI.cs` | `AddApplication()`: scans the assembly for all handlers (MediatR) and validators (FluentValidation). New handlers need **no registration**. |
 
 ### `Abstractions/` — interfaces Infrastructure/WebAPI must implement
@@ -141,6 +145,10 @@ Default build task (Ctrl+Shift+B) for `src/WebAPI`, errors shown in the Problems
 | File | Purpose | Implemented by |
 |---|---|---|
 | `DTOs/TenantContextDto.cs` | TenantId + SubTenantId of the current request, stored in `HttpContext.Items`. | — |
+| `DTOs/PaginatedResponseDto.cs` | Standard list response (`currentPage`, `pageSize`, `totalCount`, `totalPages`, `from`, `to`, `items`) + `Create(...)` page maths. | — |
+| `Messaging/OutboxMessage.cs` | Outbox row model + `OutboxMessage.Create(payload, exchange, routingKey, tenantId)`. | mapped by `*/OutboxMessage/OutboxConfiguration` |
+| `Messaging/DomainEventNotification.cs` | Wraps an `IDomainEvent` as a MediatR notification (`INotificationHandler<DomainEventNotification<TEvent>>`). | — |
+| `Interfaces/IUnitOfWork.cs` | Begin/Commit/Rollback/SaveChanges/AddRange; base of the two units of work below. | `Infrastructure/Common/Database/UnitOfWorkBase` |
 | `Interfaces/ITenantContext.cs` | Read the current tenant anywhere. | `TenantContextAccessor` |
 | `Interfaces/ITenantContextResolver.cs` | Resolve + validate the tenant from JWT/header. | `HttpTenantContextResolver` |
 | `Interfaces/ITenantConnectionStringProvider.cs` | Connection string of the current tenant DB. | `TenantConnectionStringProvider` |
@@ -151,9 +159,15 @@ Default build task (Ctrl+Shift+B) for `src/WebAPI`, errors shown in the Problems
 | `Interfaces/ICurrentUserAccessor.cs` | Current user id from the JWT (also used for audit fields). | `WebAPI/Services/CurrentUserAccessor` |
 | `Interfaces/IOutboxPublisher.cs` | Queue events for one/many/all tenants or central. | `Infrastructure/Messaging/OutboxPublisher` |
 
-### `Central/External/Tenant/CreateTenant/`
-`CreateTenantCommand` + `CreateTenantCommandHandler`: save the local tenant copy in the central DB
-(Begin → Add → Save → Commit / Rollback). Triggered by `CreateTenantConsumer`.
+### `Central/External/Tenant/` — tenant administration
+
+| File | Role |
+|---|---|
+| `TenantDto.cs` | Response shape + `ToDto()` mapper (never exposes DB connection details). |
+| `CreateTenant/` | Save a tenant **synced from the identity service** (Begin → Add → Save → Commit). Triggered by `CreateTenantConsumer`. |
+| `RegisterTenant/` | **Self-registration**: unique display name (409), identifier from the `TenantIdentifiers` DB sequence, save as Pending → provision DB → Active. Validator checks time zone / locale. |
+| `GetTenantById/`, `ListTenants/` | Read one (404) / paged + search + status filter. |
+| `ChangeTenantStatus/` | Active / Suspended / Deactivated (never back to Pending). Activating re-provisions first — the retry path if registration provisioning failed. |
 
 ### `MultiTenants/Order/` — **the sample feature to copy**
 
@@ -178,10 +192,11 @@ Convention: **one folder per use case** containing Command/Query + Handler (+ Va
 
 | File | What / Why |
 |---|---|
-| `Infrastructure.csproj` | References Application. EF Core + Npgsql, MassTransit, HST Database/Messaging/Identity. |
+| `Infrastructure.csproj` | References Application. EF Core + Npgsql, MassTransit + MassTransit.RabbitMQ, ASP.NET Core framework reference (`IHttpContextAccessor`). |
 | `DependencyInjection.cs` | `AddInfrastructure()` = `AddCentralDb` + `AddTenantDb` + `AddRabbitMq` + `AddSecurity`. |
 | `Properties/AssemblyInfo.cs` | `InternalsVisibleTo("WebApiTests")`. |
 | `Common/Database/AuditableEntitySaveChangesInterceptor.cs` | Fills CreatedAt/By, UpdatedAt/By, DeletedBy on every save, protects creation fields. Attached to both DbContexts. |
+| `Common/Database/UnitOfWorkBase.cs` | Shared transaction handling + **domain-event dispatch after commit** (discarded on rollback). Base of `CentralUnitOfWork` and `TenantUnitOfWork`. |
 
 ### `Central/`
 
@@ -189,12 +204,13 @@ Convention: **one folder per use case** containing Command/Query + Handler (+ Va
 |---|---|
 | `Database/CentralDbContext.cs` | EF context for the central DB (`Tenants`, `OutboxMessages`). Applies only configurations whose namespace contains `Central`. |
 | `Database/CentralDbConfiguration.cs` | `AddCentralDb()`: Npgsql + interceptor, `ICentralUnitOfWork`, central repositories. Fails fast if the connection string is missing. |
-| `Database/CentralUnitOfWork.cs` | HST `UnitOfWork<CentralDbContext>` + `AddToOutboxAsync`. |
+| `Database/CentralUnitOfWork.cs` | `UnitOfWorkBase<CentralDbContext>` + `AddToOutboxAsync`. |
 | `Database/Migrations/` | Generated by `make add-central-migration`. Owner-only commits. |
 | `External/Tenant/TenantConfiguration.cs` | EF mapping of `TenantEntity` (key, column name `SharedDbServer`). |
 | `External/Tenant/TenantRepository.cs` | EF implementation of `ITenantRepository`. |
-| `External/Tenant/CreateTenantConsumer.cs` | Handles `identity.tenant.created`: saves tenant via MediatR, then provisions its database. Idempotent. |
-| `OutboxMessage/OutboxConfiguration.cs` | Maps the HST outbox table into the **central** DB. |
+| `External/Tenant/TenantCreatedEvent.cs` | Contract of the incoming `identity.tenant.created` event. Add fields, never rename/remove. |
+| `External/Tenant/CreateTenantConsumer.cs` | Consumes `IntegrationEvent<TenantCreatedEvent>`: saves tenant via MediatR, then provisions its database. Idempotent. |
+| `OutboxMessage/OutboxConfiguration.cs` | Maps the `OutboxMessages` table into the **central** DB. |
 
 ### `MultiTenants/`
 
@@ -215,22 +231,25 @@ Convention: **one folder per use case** containing Command/Query + Handler (+ Va
 | `Database/Services/TenantMigrationRunner.cs` | Loops over active tenants and migrates each; reports all failures together. |
 | `Order/OrderConfiguration.cs` | Sample EF mapping: lengths, `decimal(18,2)`, enum as int, unique partial index on non-deleted `OrderNumber`. |
 | `Order/OrderRepository.cs` | Sample repository: `AsNoTracking` reads, `ILIKE` search, paging, no SaveChanges. |
-| `OutboxMessage/OutboxConfiguration.cs` | Maps the HST outbox table into each **tenant** DB. |
+| `OutboxMessage/OutboxConfiguration.cs` | Maps the `OutboxMessages` table into each **tenant** DB. |
 
 ### `Messaging/`
 
 | File | What / Why |
 |---|---|
-| `RabbitMqConfiguration.cs` | `AddRabbitMq()`: HST outbox processor, outbox services, MassTransit/RabbitMQ host, retry, enum JSON, **receive endpoints** (queue ← exchange + routing key → consumer). Switches `RabbitMQ:Enabled` / `OutboxProcessor:Enabled`. |
+| `RabbitMqConfiguration.cs` | `AddRabbitMq()`: outbox services, MassTransit/RabbitMQ host, retry, enum JSON, **receive endpoints** (queue ← exchange + routing key → consumer), `OutboxProcessor`. Switches `RabbitMQ:Enabled` / `OutboxProcessor:Enabled` (the processor runs only when both are on). |
+| `OutboxProcessor.cs` + `OutboxProcessorOptions.cs` | Background service: every `IntervalSeconds` reads pending rows (central + every active tenant DB, `BatchSize`), publishes, marks processed or increments `RetryCount` up to `MaxRetryCount`. At-least-once delivery. |
+| `MassTransitOutboxMessagePublisher.cs` | Deserializes a row's payload, wraps it in `IntegrationEvent<T>` and sends it to the row's topic exchange with its routing key (`MessageId` = row id). |
+| `IntegrationEvent.cs` | Envelope of every integration event: `Data`, `TenantId`, `IsCentral`, `EventId`, `OccurredAt`. Consumers implement `IConsumer<IntegrationEvent<T>>`. |
 | `OutboxPublisher.cs` | `IOutboxPublisher`: write events to the central or tenant outbox(es). |
-| `OutboxStore.cs` | HST `IOutboxStore`: add / pending batch / mark processed / retry for any connection string. |
-| `DatabaseConnectionResolver.cs` | HST `IDatabaseConnectionResolver`: central + all active tenant connection strings for the outbox processor. |
+| `IOutboxStore.cs` / `OutboxStore.cs` | Add / pending batch / mark processed / retry for any connection string. |
+| `IDatabaseConnectionResolver.cs` / `DatabaseConnectionResolver.cs` | Central + all active tenant connection strings for the outbox processor. |
 
 ### `Security/`
 
 | File | What / Why |
 |---|---|
-| `SecurityConfiguration.cs` | `AddSecurity()`: validates `Encryption:Key` at startup and initialises `EncryptionService`. Place to add HST authorization services. |
+| `SecurityConfiguration.cs` | `AddSecurity()`: validates `Encryption:Key` at startup and initialises `EncryptionService`. Place to add authorization services. |
 | `EncryptionOptions.cs` | Typed `Encryption` section. |
 | `EncryptionService.cs` | AES-256 encrypt/decrypt with random IV. |
 | `EncryptedConverter.cs` | EF value converter for encrypting a column: `.HasConversion(new EncryptedConverter<string>())`. |
@@ -241,15 +260,19 @@ Convention: **one folder per use case** containing Command/Query + Handler (+ Va
 
 | File | What / Why |
 |---|---|
-| `WebAPI.csproj` | Runnable host; references Application + Infrastructure; Swagger, JwtBearer, EF Design (needed by `dotnet ef`), HST exception handler. |
+| `WebAPI.csproj` | Runnable host; references Application + Infrastructure; Swagger, JwtBearer, EF Design (needed by `dotnet ef`). |
 | `Program.cs` | Registers layers, builds the app, configures the pipeline (**Exception → Routing → CORS → AuthN → AuthZ → TenantContext**), Swagger (non-production), `/health`, controllers; `migrate-all-tenants` maintenance mode. |
-| `WebAPIDependencyInjection.cs` | `AddWebAPI()`: controllers + string enums, ValidationBehavior, Swagger with JWT, JWT validation, CORS policy `AllowSpa` (`Cors:AllowedOrigins`), health checks, `ICurrentUserAccessor`. |
-| `Central/Controllers/CentralApiRoutes.cs` | Route constants for central endpoints; `ServicePrefix` is skipped by the tenant middleware. |
-| `MultiTenants/Controllers/MultiTenantApiRoutes.cs` | Route registry for tenant endpoints: `template-service/tenant/protected/api/v1/...`. **Never hard-code routes in controllers.** |
+| `WebAPIDependencyInjection.cs` | `AddWebAPI()`: controllers + string enums, ValidationBehavior, ProblemDetails + `GlobalExceptionHandler`, Swagger with JWT, JWT validation, CORS policy `AllowSpa` (`Cors:AllowedOrigins`), health checks, `ICurrentUserAccessor`. |
+| `Central/Controllers/CentralApiRoutes.cs` | Route constants for central endpoints (`Tenants`, `ById`, `TenantStatus`); `ServicePrefix` is skipped by the tenant middleware. |
+| `Central/Controllers/TenantsController.cs` | Tenant administration: `POST /tenants` (register), `GET /tenants`, `GET /tenants/{id}`, `PATCH /tenants/{id}/status`. Policy `TenantAdministrator`. |
+| `Central/Contracts/Tenant/TenantRequests.cs` | `RegisterTenantRequest`, `ChangeTenantStatusRequest`. |
+| `Authorization/AuthorizationPolicies.cs` | Policy names + required claims (`TenantAdministrator` = role `admin`). |
+| `MultiTenants/Controllers/MultiTenantApiRoutes.cs` | Route registry for tenant endpoints: `template-service/tenant/protected/api/v1/...` (used as the controller's `[Route]`) + relative `ById`. **Never hard-code routes in controllers.** |
 | `MultiTenants/Controllers/OrdersController.cs` | Sample thin controller: contract → command/query → `IMediator`, correct status codes, `ProducesResponseType` for Swagger. |
 | `MultiTenants/Contracts/Order/CreateOrderRequest.cs`, `UpdateOrderRequest.cs` | HTTP request bodies (API contract, separate from commands). |
 | `Middleware/TenantContextMiddleware.cs` | Resolves the tenant once per request and stores it in `HttpContext.Items`; skips central/public/health/swagger. |
-| `Middleware/ValidationBehavior.cs` | MediatR pipeline step: runs all validators, throws HST `ValidationException`. |
+| `Middleware/ValidationBehavior.cs` | MediatR pipeline step: runs all validators, throws `ValidationException` (property → messages). |
+| `Middleware/GlobalExceptionHandler.cs` | `IExceptionHandler`: typed exceptions → RFC 7807 ProblemDetails with `errorCode`, `traceId` and (validation) `errors`; unknown exceptions → 500 with a generic message. |
 | `Services/CurrentUserAccessor.cs` | Reads `user_id` (or NameIdentifier) from the JWT. |
 | `appsettings.json` | Shared settings (logging, Swagger routes). |
 | `appsettings.Development.json` / `.Test.json` / `.Staging.json` / `.Production.json` | Per-environment overrides. **Placeholders only** — real secrets via environment variables (`Section__Key`). Staging/Production secrets are intentionally empty so the app refuses to start without them. Test disables RabbitMQ/Outbox. |
@@ -287,6 +310,8 @@ Convention: **one folder per use case** containing Command/Query + Handler (+ Va
 | `Helpers/JsonTestOptions.cs` | Web JSON defaults + string enums for reading responses. |
 | `Health/HealthEndpointTests.cs` | Smoke test: app boots, `/health` = 200 (no DB needed). |
 | `Order/OrderEntityTests.cs` | Pure domain tests (no DB). |
+| `Central/TenantsControllerTests.cs` | Register → Active tenant whose DB works, 409 duplicate, 400 invalid, 403 non-admin, 401 no token, suspend blocks tenant calls / re-activate restores, list + get. |
+| `Common/BuildingBlocksTests.cs` | Exception → ProblemDetails mapping, pagination maths, outbox payload round-trip (no DB). |
 | `Order/OrdersControllerTests.cs` | End-to-end create/get, validation, 409 duplicate, soft delete → 404, 401 without token. |
 
 ---
@@ -295,9 +320,9 @@ Convention: **one folder per use case** containing Command/Query + Handler (+ Va
 
 | File | What / Why |
 |---|---|
-| `deployments/Dockerfile` | Multi-stage build; restore layer cached; HST PAT passed as BuildKit **secret** (not baked into layers); runtime image with `/health` HEALTHCHECK. |
-| `deployments/{dev,staging,production}-app-stack.yml` | Docker Swarm services per environment; secrets injected as `${VARIABLES}` → `Section__Key` env vars. Adjust network names/ports. |
-| `deployments/{dev,staging,production}-ci-cd.yml` | Azure DevOps pipelines (branch `develop` / `staging` / `production`): SSH via Cloudflare → `manual-deploy.sh`. Secrets from the variable group. |
+| `deployments/Dockerfile` | Multi-stage build; restore layer cached (nuget.org only, no secrets); runtime image with `/health` HEALTHCHECK. |
+| `deployments/{dev,staging,production}-app-stack.yml` | Docker Swarm services per environment; image `${REGISTRY}/template-service:<env>`; secrets injected as `${VARIABLES}` → `Section__Key` env vars. Create the overlay network once; adjust ports. |
+| `.github/workflows/ci.yml` | GitHub Actions on every push / PR: restore, zero-warning build, ALL tests against a PostgreSQL service container. Add a deploy job (SSH → `manual-deploy.sh`) when you have a server. |
 | `deployments/manual-deploy.sh` | Build → push → `docker stack rm/deploy` → prune. Same steps for CI and manual hotfixes; production asks for confirmation unless `CONFIRM_PRODUCTION=yes`. |
 | `docs/developer-guidelines.md` | Team workflow, checklists, migration ownership, commit types. |
 | `docs/adding-a-new-feature.md` | Step-by-step recipe to add a module by copying Order. |
@@ -309,7 +334,7 @@ Convention: **one folder per use case** containing Command/Query + Handler (+ Va
 
 ```
 1. Client  ── POST /template-service/tenant/protected/api/v1/orders  (Bearer JWT with tenant_id)
-2. ExceptionHandlingMiddleware (HST)     wraps everything → maps exceptions to HTTP errors
+2. UseExceptionHandler + GlobalExceptionHandler  wraps everything → exceptions to ProblemDetails
 3. Authentication / Authorization        JWT validated, [Authorize] satisfied
 4. TenantContextMiddleware               HttpTenantContextResolver → tenant Active? → HttpContext.Items
 5. OrdersController.Create               CreateOrderRequest → CreateOrderCommand → IMediator.Send
@@ -319,13 +344,13 @@ Convention: **one folder per use case** containing Command/Query + Handler (+ Va
      └─ TenantUnitOfWork.DbContext       TenantDbContextFactory → TenantConnectionStringProvider → tenant DB
      └─ AuditableEntitySaveChangesInterceptor fills CreatedAt / CreatedBy
 8. Controller                            201 Created + Location header + OrderDto
-9. HST OutboxProcessor (background)      reads tenant outbox → publishes to RabbitMQ → marks processed
+9. OutboxProcessor (background)          reads tenant outbox → publishes IntegrationEvent<T> → marks processed
 ```
 
 ## 11. How a new tenant appears
 
 ```
-Identity Service ── identity.tenant.created ──► RabbitMQ (central-identity-service-exchange)
+Identity service ── identity.tenant.created ──► RabbitMQ (central-identity-service-exchange)
    └─► queue tenant-created-central-template-service-queue
         └─► CreateTenantConsumer
               ├─ CreateTenantCommand → TenantEntity saved in Central DB
@@ -335,22 +360,22 @@ Deploying new tenant migrations later: `make migrate-tenant-<env>` (or `dotnet W
 
 ---
 
-## 12. Optional modules (exist in hst-audit-service, not included here)
+## 12. Ideas for optional modules (not included)
 
-Add them only when your service needs them — copy from `hst-audit-service`:
+Add them only when your service needs them:
 
-| Module | Where in hst-audit-service |
+| Module | Where it would live |
 |---|---|
-| Permission checks via Identity Service (`HST.Shared.Authorization`, `AddIdentityAuthorizationHttpClient`, scope filters) | `WebAPIDependencyInjection.cs`, `Application/Common/Authorization`, `Infrastructure/Security` |
-| Distributed transactions / synchronous saga (`HST.Shared.DistributedTransaction`) | `Infrastructure/Central/DistributedTransaction` |
+| Permission checks (policy-based `[Authorize(Policy = ...)]`, permissions from JWT claims) | `WebAPIDependencyInjection.cs`, `Infrastructure/Security` |
 | Sub-tenant synchronisation (`identity.subtenant.*` consumers) | `*/Central/External/SubTenant` |
-| Tenant reference-data seeding (`seed-all-tenants`, `seed-tenant`) | `Infrastructure/MultiTenants/Database/Seed`, `Program.cs` |
-| User activity tracking / online users | `WebAPI/Middleware/UserActivityMiddleware.cs`, `Infrastructure/Services` |
-| Excel import/export (ClosedXML) | `Application/Common/Import`, `Infrastructure/Common/Import` |
+| Tenant reference-data seeding (`seed-all-tenants` command) | `Infrastructure/MultiTenants/Database/Seed`, `Program.cs` |
+| Excel import/export (e.g. ClosedXML) | `Application/Common/Import`, `Infrastructure/Common/Import` |
+| Outbox locking for multiple replicas (`FOR UPDATE SKIP LOCKED`) | `Infrastructure/Messaging/OutboxStore.cs` |
 
-## 13. Differences from hst-audit-service (deliberate improvements)
+## 13. Design notes
 
-* No Azure DevOps PAT in `NuGet.config` (env var `HST_NUGET_PAT`, Docker build secret).
+* No private NuGet feed: every building block (BaseEntity, exceptions, unit of work, outbox, pagination) is source code in this repository.
+* Errors follow RFC 7807 ProblemDetails, so any HTTP client understands them.
 * No real hosts/passwords/keys in appsettings or stack files.
 * One `TenantConnectionStringHelper` instead of several copies of connection-string code.
 * `TenantUnitOfWork` disposes the tenant `DbContext` it creates.

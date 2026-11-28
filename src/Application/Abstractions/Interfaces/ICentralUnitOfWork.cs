@@ -4,12 +4,11 @@
 // PURPOSE : Transaction + SaveChanges for the CENTRAL database, plus writing an
 //           outbox message in the SAME transaction.
 // WHY     : Unit of Work pattern - a handler does several repository calls and
-//           commits them once (all or nothing). Extends HST IUnitOfWork
+//           commits them once (all or nothing). Extends IUnitOfWork
 //           (Begin/Commit/Rollback/SaveChanges/AddRange).
 // IMPL    : Infrastructure/Central/Database/CentralUnitOfWork.cs
 // =============================================================================
-using HST.Common.Database;
-using HST.Common.Messaging.Models;
+using Application.Abstractions.Messaging;
 
 namespace Application.Abstractions.Interfaces;
 

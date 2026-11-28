@@ -2,22 +2,21 @@
 // FILE    : RabbitMqConfiguration.cs
 // LAYER   : Infrastructure -> Messaging
 // PURPOSE : `AddRabbitMq()` - wires event-driven messaging:
-//             - HST outbox processor (AddMultiTenantMessaging) that publishes
-//               rows from Central + Tenant Outbox tables to RabbitMQ
+//             - OutboxProcessor (background service) that publishes rows
+//               from Central + Tenant Outbox tables to RabbitMQ
 //             - IOutboxStore / IDatabaseConnectionResolver / IOutboxPublisher
 //             - MassTransit + RabbitMQ host, retry policy, enum-as-string JSON
 //             - Receive endpoints (queue <- exchange + routing key -> consumer)
 // WHY     : All broker topology for the service is visible in ONE file.
 // SWITCHES: "OutboxProcessor:Enabled" and "RabbitMQ:Enabled" let you run the
-//           API locally / in tests without a broker.
+//           API locally / in tests without a broker. The processor needs the
+//           broker, so it only runs when BOTH are enabled; rows written while
+//           it is off simply wait in the Outbox tables.
 // ADD A CONSUMER: create the consumer class, then add a ReceiveEndpoint below.
 //   Queue naming:  <event>-<central|tenant>-template-service-queue
 // =============================================================================
 using System.Text.Json.Serialization;
 using Application.Abstractions.Interfaces;
-using HST.Common.Messaging.Abstractions;
-using HST.Common.Messaging.DependencyInjection;
-using HST.Common.Messaging.Models;
 using Infrastructure.Central.External.Tenant;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
@@ -33,21 +32,23 @@ public static class RabbitMqConfiguration
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        // Outbox (HST.Shared.Messaging)
-        if (configuration.GetValue<bool?>("OutboxProcessor:Enabled") ?? true)
-        {
-            services.AddMultiTenantMessaging();
-        }
-
+        // Outbox: writing rows works with or without a broker
         services.AddScoped<IOutboxStore, OutboxStore>();
         services.AddScoped<IDatabaseConnectionResolver, DatabaseConnectionResolver>();
         services.AddScoped<IOutboxPublisher, OutboxPublisher>();
-        services.Configure<OutboxProcessorOptions>(configuration.GetSection("OutboxProcessor"));
+        services.Configure<OutboxProcessorOptions>(configuration.GetSection(OutboxProcessorOptions.SectionName));
 
         // Allow disabling RabbitMQ (local development without a broker, tests)
         if (!(configuration.GetValue<bool?>("RabbitMQ:Enabled") ?? true))
         {
             return services;
+        }
+
+        // Outbox processor: reads Outbox tables and publishes to RabbitMQ
+        if (configuration.GetValue<bool?>(OutboxProcessorOptions.SectionName + ":Enabled") ?? true)
+        {
+            services.AddScoped<MassTransitOutboxMessagePublisher>();
+            services.AddHostedService<OutboxProcessor>();
         }
 
         services.AddMassTransit(x =>

@@ -8,14 +8,14 @@
 // WHY     : The validated TenantEntity is cached in HttpContext.Items so
 //           TenantConnectionStringProvider does not query the central DB again
 //           for the same request.
-// ERRORS  : throws SecurityException (unknown / inactive / missing tenant).
+// ERRORS  : throws ForbiddenException (unknown / inactive / missing tenant)
+//           -> 403 ProblemDetails via GlobalExceptionHandler.
 // =============================================================================
-using System.Security;
 using System.Security.Claims;
 using Application.Abstractions.DTOs;
 using Application.Abstractions.Interfaces;
 using Domain.Central.External.Tenant;
-using HST.Common.Identity.Enums;
+using Domain.Common.Exceptions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
 
@@ -38,11 +38,11 @@ public sealed class HttpTenantContextResolver(
         (Guid tenantId, Guid? subTenantId) = ResolveTenantIdentifiers(httpContext);
 
         TenantEntity tenant = await tenantRepository.GetByIdAsync(tenantId, ct)
-            ?? throw new SecurityException($"Tenant '{tenantId}' not found.");
+            ?? throw new ForbiddenException($"Tenant '{tenantId}' not found.");
 
-        if (tenant.Status != TenantStatusType.Active)
+        if (tenant.Status != TenantStatus.Active)
         {
-            throw new SecurityException($"Tenant '{tenantId}' is inactive.");
+            throw new ForbiddenException($"Tenant '{tenantId}' is inactive.");
         }
 
         httpContext.Items[typeof(TenantEntity)] = tenant;
@@ -83,14 +83,14 @@ public sealed class HttpTenantContextResolver(
             return (ParseGuid(tenantHeader.ToString(), TenantIdHeader), subTenantId);
         }
 
-        throw new SecurityException("Tenant identification not provided. Provide JWT claims or tenant headers.");
+        throw new ForbiddenException("Tenant identification not provided. Provide JWT claims or tenant headers.");
     }
 
     private static Guid ParseGuid(string value, string source)
     {
         if (!Guid.TryParse(value, out Guid guid))
         {
-            throw new SecurityException($"Invalid GUID in {source}.");
+            throw new ForbiddenException($"Invalid GUID in {source}.");
         }
 
         return guid;

@@ -11,8 +11,7 @@
 //             await unitOfWork.CommitAsync(ct);    // RollbackAsync on error
 // IMPL    : Infrastructure/MultiTenants/Database/TenantUnitOfWork.cs
 // =============================================================================
-using HST.Common.Database;
-using HST.Common.Messaging.Models;
+using Application.Abstractions.Messaging;
 
 namespace Application.Abstractions.Interfaces;
 

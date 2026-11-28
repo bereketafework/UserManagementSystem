@@ -7,8 +7,8 @@
 //           here; the controller just forwards query-string values.
 //           PageSize is capped (MaxPageSize) to protect the database.
 // =============================================================================
+using Application.Abstractions.DTOs;
 using Domain.MultiTenants.Order;
-using HST.Shared.Dtos.Pagination;
 using MediatR;
 
 namespace Application.MultiTenants.Order.ListOrders;
@@ -32,17 +32,10 @@ public sealed class ListOrdersQueryHandler(IOrderRepository orderRepository)
             pageSize,
             cancellationToken);
 
-        int from = total == 0 ? 0 : ((pageNumber - 1) * pageSize) + 1;
-
-        return new PaginatedResponseDto<OrderDto>
-        {
-            CurrentPage = pageNumber,
-            PageSize = pageSize,
-            TotalCount = total,
-            TotalPages = (int)Math.Ceiling(total / (double)pageSize),
-            From = from,
-            To = items.Count == 0 ? 0 : from + items.Count - 1,
-            Items = items.Select(order => order.ToDto()).ToList(),
-        };
+        return PaginatedResponseDto<OrderDto>.Create(
+            items.Select(order => order.ToDto()).ToList(),
+            total,
+            pageNumber,
+            pageSize);
     }
 }

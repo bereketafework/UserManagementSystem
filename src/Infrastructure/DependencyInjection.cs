@@ -7,8 +7,8 @@
 // WHY     : Each concern has its own extension method in its own folder
 //           (AddCentralDb, AddTenantDb, AddRabbitMq, AddSecurity). This file
 //           just composes them, so you can find any registration in seconds.
-// NOTE    : Namespace is Microsoft.Extensions.DependencyInjection (HST
-//           convention) so Program.cs needs no extra `using`.
+// NOTE    : Namespace is Microsoft.Extensions.DependencyInjection (common
+//           .NET convention) so Program.cs needs no extra `using`.
 // =============================================================================
 using Infrastructure.Central.Database;
 using Infrastructure.Messaging;

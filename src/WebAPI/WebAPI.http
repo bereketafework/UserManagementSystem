@@ -8,12 +8,43 @@
 # =============================================================================
 @host = https://localhost:9501
 @base = {{host}}/template-service/tenant/protected/api/v1
+@central = {{host}}/template-service/central/protected/api/v1
 @token = replace-with-access-token
+# Token with the "role": "admin" claim - required by /tenants
+@adminToken = replace-with-admin-access-token
 @tenantId = 00000000-0000-0000-0000-000000000000
 @orderId = 00000000-0000-0000-0000-000000000000
 
 ### Health check (no auth, no tenant)
 GET {{host}}/health
+
+### Register tenant (201 - creates + migrates its database, then Active)
+POST {{central}}/tenants
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "displayName": "Acme Trading",
+  "timeZone": "Africa/Addis_Ababa",
+  "defaultLocale": "en-US"
+}
+
+### List tenants (paged, optional search & status)
+GET {{central}}/tenants?pageNumber=1&pageSize=10&search=&status=Active
+Authorization: Bearer {{adminToken}}
+
+### Get tenant by id
+GET {{central}}/tenants/{{tenantId}}
+Authorization: Bearer {{adminToken}}
+
+### Change tenant status (Active | Suspended | Deactivated) - Active re-provisions
+PATCH {{central}}/tenants/{{tenantId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "Suspended"
+}
 
 ### List orders (paged, optional search & status)
 GET {{base}}/orders?pageNumber=1&pageSize=10&search=&status=Draft

@@ -5,19 +5,14 @@
   PURPOSE : Project file for business entities, enums, value objects and
             repository INTERFACES.
   WHY     : Domain must stay framework-independent. That is why it references
-            NO other project and only lightweight HST packages:
-              - HST.Shared.Base             : BaseEntity (Id, audit fields,
-                                              soft delete, domain events).
-              - HST.Shared.ExceptionHandler : BadRequestException etc. so
-                                              entities can reject invalid state.
-              - HST.Shared.Identity         : shared enums (TenantStatusType).
+            NO other project and NO NuGet packages. Its building blocks live
+            in Domain/Common:
+              - BaseEntity / IDomainEvent : Id, audit fields, soft delete,
+                                            domain events.
+              - Exceptions/AppExceptions  : BadRequestException etc. so
+                                            entities can reject invalid state.
             NO EF Core, NO ASP.NET here (enforced by ArchitecturalTests).
   =============================================================================
 -->
 <Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <PackageReference Include="HST.Shared.Base" />
-    <PackageReference Include="HST.Shared.ExceptionHandler" />
-    <PackageReference Include="HST.Shared.Identity" />
-  </ItemGroup>
 </Project>

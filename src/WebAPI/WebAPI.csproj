@@ -11,10 +11,16 @@
               - JwtBearer                        : validates access tokens.
               - EntityFrameworkCore.Design       : required by `dotnet ef`
                                                    (this is the startup project).
-              - HST.Shared.ExceptionHandler      : global exception middleware.
+            Errors are returned as RFC 7807 ProblemDetails by
+            Middleware/GlobalExceptionHandler (built-in IExceptionHandler).
   =============================================================================
 -->
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- Local secrets (dotnet user-secrets), loaded only in Development. Stored outside the repo. -->
+    <UserSecretsId>template-service-webapi</UserSecretsId>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Application\Application.csproj" />
     <ProjectReference Include="..\Infrastructure\Infrastructure.csproj" />
@@ -28,6 +34,5 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="HST.Shared.ExceptionHandler" />
   </ItemGroup>
 </Project>

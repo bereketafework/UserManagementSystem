@@ -2,9 +2,9 @@
 // FILE    : OrderEntity.cs
 // LAYER   : Domain -> MultiTenants -> Order   (SAMPLE FEATURE - copy & rename)
 // PURPOSE : The Order business object. Stored in every TENANT database.
-// WHY / RULES (HST Clean Architecture):
-//   - Inherits BaseEntity (HST.Shared.Base): Id (Guid), CreatedAt/By,
-//     UpdatedAt/By, DeletedAt/By (soft delete), ScopeId, domain events.
+// WHY / RULES (Clean Architecture):
+//   - Inherits BaseEntity (Domain/Common): Id (Guid v7), CreatedAt/By,
+//     UpdatedAt/By, DeletedAt/By (soft delete), domain events.
 //     Audit fields are filled automatically by
 //     AuditableEntitySaveChangesInterceptor - never set them by hand.
 //   - PRIVATE setters: state changes only through methods (Create, Update,
@@ -16,8 +16,8 @@
 //   - Max-length constants are public so validators and EF config reuse them
 //     (single source of truth).
 // =============================================================================
-using HST.Common.Base;
-using Shared.ExceptionHandler.Exceptions;
+using Domain.Common;
+using Domain.Common.Exceptions;
 
 namespace Domain.MultiTenants.Order;
 

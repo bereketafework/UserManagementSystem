@@ -8,10 +8,10 @@
 # WHY     : - Copying *.csproj / *.props first and restoring BEFORE copying
 #             the source lets Docker cache the restore layer -> fast rebuilds.
 #           - The runtime image has no SDK/source code -> smaller & safer.
-#           - The HST NuGet PAT is passed as a BuildKit SECRET (never stored in
-#             an image layer):
-#               docker build --secret id=hst_nuget_pat,env=HST_NUGET_PAT \
-#                 -f deployments/Dockerfile -t <image> .
+#           - Every package comes from nuget.org, so no credentials are needed:
+#               docker build -f deployments/Dockerfile -t <image> .
+#             If you add a private feed later, pass its token as a BuildKit
+#             SECRET (--secret) - never as a build-arg or ENV.
 #           - HEALTHCHECK calls GET /health (mapped in Program.cs).
 # =============================================================================
 
@@ -28,8 +28,7 @@ COPY src/WebAPI/*.csproj src/WebAPI/
 COPY tests/ArchitecturalTests/*.csproj tests/ArchitecturalTests/
 COPY tests/WebApiTests/*.csproj tests/WebApiTests/
 
-RUN --mount=type=secret,id=hst_nuget_pat \
-    HST_NUGET_PAT="$(cat /run/secrets/hst_nuget_pat)" dotnet restore template-service.sln
+RUN dotnet restore template-service.sln
 
 COPY . .
 RUN dotnet publish src/WebAPI/WebAPI.csproj -c Release -o /app/publish --no-restore

@@ -26,7 +26,9 @@ public static class MultiTenantApiRoutes
     public const string PublicBaseV1 = PublicRouteBase + $"api/{Version1}";
     public const string InternalBaseV1 = InternalRouteBase + $"api/{Version1}";
 
-    // ---- Orders (sample feature) ----------------------------------------------
+    // Relative action template shared by every controller: "<base>/{id}"
+    public const string ById = "{id:guid}";
+
+    // ---- Orders (sample feature) - used as the controller's [Route] ----------
     public const string Orders = ProtectedBaseV1 + "/orders";
-    public const string OrderById = Orders + "/{id:guid}";
 }

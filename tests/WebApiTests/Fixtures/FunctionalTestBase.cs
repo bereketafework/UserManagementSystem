@@ -11,7 +11,6 @@
 // =============================================================================
 using Application.Abstractions.Interfaces;
 using Domain.Central.External.Tenant;
-using HST.Common.Identity.Enums;
 using Infrastructure.Central.Database;
 using Infrastructure.MultiTenants.Database.Services;
 using Microsoft.Extensions.Configuration;
@@ -32,6 +31,7 @@ public abstract class FunctionalTestBase : IClassFixture<TestWebApplicationFacto
 
         IConfigurationRoot config = new ConfigurationBuilder()
             .AddJsonFile("appsettings.Test.json")
+            .AddEnvironmentVariables()
             .Build();
 
         _dbManager = new TestDatabaseManager(config);
@@ -58,7 +58,7 @@ public abstract class FunctionalTestBase : IClassFixture<TestWebApplicationFacto
             TenantId = Guid.NewGuid(),
             Identifier = identifier,
             Name = $"{options.DatabasePrefix}{identifier}",
-            Status = TenantStatusType.Active,
+            Status = TenantStatus.Active,
             SharedDatabaseServer = true,
             LastSyncedAt = DateTime.UtcNow,
         };

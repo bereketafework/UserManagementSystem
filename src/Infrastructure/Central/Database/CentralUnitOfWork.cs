@@ -1,31 +1,26 @@
 // =============================================================================
 // FILE    : CentralUnitOfWork.cs
 // LAYER   : Infrastructure -> Central -> Database
-// PURPOSE : Implements ICentralUnitOfWork on top of HST UnitOfWork<TContext>
+// PURPOSE : Implements ICentralUnitOfWork on top of UnitOfWorkBase
 //           (Begin/Commit/Rollback/SaveChanges + domain-event dispatch after
 //           commit) and adds AddToOutboxAsync for central events.
-// WHY     : Reuses the shared HST implementation instead of re-writing
-//           transaction handling in every service.
+// WHY     : Transaction handling is written once in UnitOfWorkBase; this class
+//           only supplies the (DI-injected) CentralDbContext.
 // =============================================================================
 using Application.Abstractions.Interfaces;
-using HST.Common.Database;
+using Infrastructure.Common.Database;
 using MediatR;
-using OutboxMessageEntity = HST.Common.Messaging.Models.OutboxMessage;
+using OutboxMessageEntity = Application.Abstractions.Messaging.OutboxMessage;
 
 namespace Infrastructure.Central.Database;
 
-public sealed class CentralUnitOfWork : UnitOfWork<CentralDbContext>, ICentralUnitOfWork
+public sealed class CentralUnitOfWork(CentralDbContext dbContext, IPublisher publisher)
+    : UnitOfWorkBase<CentralDbContext>(publisher), ICentralUnitOfWork
 {
-    private readonly CentralDbContext _dbContext;
-
-    public CentralUnitOfWork(CentralDbContext dbContext, IMediator mediator)
-        : base(dbContext, mediator)
-    {
-        _dbContext = dbContext;
-    }
+    protected override CentralDbContext Context => dbContext;
 
     public async Task AddToOutboxAsync(OutboxMessageEntity message, CancellationToken ct = default)
     {
-        await _dbContext.Set<OutboxMessageEntity>().AddAsync(message, ct);
+        await dbContext.OutboxMessages.AddAsync(message, ct);
     }
 }

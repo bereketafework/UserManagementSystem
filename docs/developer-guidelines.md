@@ -1,10 +1,10 @@
 <!--
   FILE    : docs/developer-guidelines.md
-  PURPOSE : Team workflow and coding checklist for HST backend developers
+  PURPOSE : Workflow and coding checklist for backend developers
             (environment setup, Copilot usage, coding standards, endpoint and
             validation checklists, migration ownership, commit messages).
-  WHY     : Same guidelines across all HST services. Copied from
-            hst-audit-service; service-specific sections removed.
+  WHY     : Same guidelines across every service created from this
+            template.
 -->
 
 # Developer Workflow & Guidelines (Backend Team)
@@ -152,7 +152,7 @@ When multiple teams are working on the same project, only one designated respons
 Use git config to register the current migration owner in your local repository:
 
 ```bash
-git config hooks.dbMigrationOwner "owner.name@hst-et.com"
+git config hooks.dbMigrationOwner "owner.name@example.com"
 ```
 
 Check the current migration owner:
@@ -170,12 +170,12 @@ git config --unset hooks.dbMigrationOwner
 Exchange migration ownership to another developer:
 
 ```bash
-git config hooks.dbMigrationOwner "new.owner@hst-et.com"
+git config hooks.dbMigrationOwner "new.owner@example.com"
 ```
 
 Team rule:
 
-✔ Before creating migrations, verify `hooks.dbMigrationOwner` matches your company email  
+✔ Before creating migrations, verify `hooks.dbMigrationOwner` matches your git email  
 ✔ If ownership changes, update the value immediately and notify the team in the project channel  
 ✔ Never create migrations when the configured owner is someone else  
 

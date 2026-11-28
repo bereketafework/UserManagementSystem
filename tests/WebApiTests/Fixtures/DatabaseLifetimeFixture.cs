@@ -18,6 +18,7 @@ public sealed class DatabaseLifetimeFixture : IAsyncLifetime
     {
         IConfigurationRoot config = new ConfigurationBuilder()
             .AddJsonFile("appsettings.Test.json")
+            .AddEnvironmentVariables()
             .Build();
 
         DbManager = new TestDatabaseManager(config);

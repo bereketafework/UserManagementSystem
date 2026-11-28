@@ -2,7 +2,7 @@
   FILE    : docs/adding-a-new-feature.md
   PURPOSE : Step-by-step recipe for adding a new tenant feature (CRUD module)
             by copying the sample "Order" feature.
-  WHY     : Every module in every HST service has the same shape, so reviews
+  WHY     : Every module in every service has the same shape, so reviews
             are fast and anyone can find anything.
 -->
 
@@ -50,7 +50,7 @@ Then:
 
 | File | What to write |
 |---|---|
-| `MultiTenants/Controllers/MultiTenantApiRoutes.cs` | `public const string Products = ProtectedBaseV1 + "/products";` and `ProductById`. |
+| `MultiTenants/Controllers/MultiTenantApiRoutes.cs` | `public const string Products = ProtectedBaseV1 + "/products";` - put it on the controller as `[Route(MultiTenantApiRoutes.Products)]` and use `[HttpGet(MultiTenantApiRoutes.ById)]` etc. on actions. |
 | `MultiTenants/Contracts/Product/CreateProductRequest.cs`, `UpdateProductRequest.cs` | HTTP bodies – field names exactly as in the SDD / endpoint document. |
 | `MultiTenants/Controllers/ProductsController.cs` | Thin controller: map request → command → `mediator.Send`. Add the UI screen name in the header comment. |
 

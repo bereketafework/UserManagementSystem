@@ -10,7 +10,7 @@
 # WHY     : Catches broken / unformatted / leaking code on the developer's
 #           machine instead of in CI or code review.
 # ENABLE  : make hooks
-# MIGRATION OWNER: git config hooks.dbMigrationOwner "owner@hst-et.com"
+# MIGRATION OWNER: git config hooks.dbMigrationOwner "you@example.com"
 # =============================================================================
 set -eu
 

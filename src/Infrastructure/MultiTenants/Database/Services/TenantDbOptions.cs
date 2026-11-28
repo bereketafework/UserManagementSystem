@@ -4,7 +4,7 @@
 // PURPOSE : Strongly-typed settings bound from appsettings "TenantDatabase":
 //           Host, Port, Username, Password of the SHARED Postgres server and
 //           DatabasePrefix used to name tenant DBs (prefix + identifier).
-// WHY     : IOptions pattern (HST rule) instead of reading raw strings from
+// WHY     : IOptions pattern instead of reading raw strings from
 //           IConfiguration all over the code.
 // =============================================================================
 namespace Infrastructure.MultiTenants.Database.Services;

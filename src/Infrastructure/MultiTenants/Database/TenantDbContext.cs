@@ -18,7 +18,7 @@ using System.Linq.Expressions;
 using Domain.MultiTenants.Order;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
-using OutboxMessageEntity = HST.Common.Messaging.Models.OutboxMessage;
+using OutboxMessageEntity = Application.Abstractions.Messaging.OutboxMessage;
 
 namespace Infrastructure.MultiTenants.Database;
 

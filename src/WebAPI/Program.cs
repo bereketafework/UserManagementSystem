@@ -15,7 +15,6 @@
 // =============================================================================
 using Application;
 using Application.Abstractions.Interfaces;
-using Shared.ExceptionHandler.Extensions;
 using WebAPI;
 using WebAPI.Middleware;
 
@@ -31,7 +30,8 @@ builder.Services
 WebApplication app = builder.Build();
 
 // 3. Middleware pipeline ---------------------------------------------------------
-app.UseSharedExceptionHandler();
+// Exceptions -> RFC 7807 ProblemDetails (Middleware/GlobalExceptionHandler)
+app.UseExceptionHandler();
 
 app.UseRouting();
 app.UseCors(WebApiDependencyInjection.CorsPolicyName);

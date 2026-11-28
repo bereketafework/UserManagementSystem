@@ -6,7 +6,7 @@
 // WHY     : Shows the standard CENTRAL write flow:
 //             Begin -> repository.Add -> SaveChanges -> Commit (Rollback on error)
 //           using ICentralUnitOfWork (not the tenant one).
-// NOTE    : Primary-constructor DI = HST coding standard.
+// NOTE    : Primary-constructor DI is the coding standard of this template.
 // =============================================================================
 using Application.Abstractions.Interfaces;
 using Domain.Central.External.Tenant;
@@ -32,13 +32,12 @@ public sealed class CreateTenantCommandHandler(
         {
             TenantId = request.TenantId,
             Identifier = request.Identifier,
+            DisplayName = request.DisplayName,
             Name = request.Name,
             TimeZone = request.TimeZone,
             DefaultLocale = request.DefaultLocale,
             Status = request.Status,
             SharedDatabaseServer = request.SharedDatabaseServer,
-            SharedFileServer = request.SharedFileServer,
-            AiMode = request.AiMode.ToString(),
             DbHostHash = request.DbHostHash,
             DbPortHash = request.DbPortHash,
             DbUsernameHash = request.DbUsernameHash,

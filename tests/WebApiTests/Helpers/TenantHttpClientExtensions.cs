@@ -25,6 +25,7 @@ public static class TenantHttpClientExtensions
     private static readonly IConfiguration Configuration = new ConfigurationBuilder()
         .SetBasePath(Directory.GetCurrentDirectory())
         .AddJsonFile("appsettings.Test.json", optional: false)
+        .AddEnvironmentVariables()
         .Build();
 
     public static async Task<HttpResponseMessage> SendAsTenantAsync(
@@ -35,8 +36,42 @@ public static class TenantHttpClientExtensions
         Guid tenantId,
         Guid? subTenantId = null)
     {
+        Claim[] claims =
+        [
+            new Claim("user_id", TestUserId.ToString()),
+            new Claim("tenant_id", tenantId.ToString()),
+            new Claim("sub_tenant_id", (subTenantId ?? Guid.Empty).ToString()),
+        ];
+
+        return await SendWithClaimsAsync(client, method, url, body, claims);
+    }
+
+    // Central endpoints: a user token with the given roles (e.g. "admin") and no tenant.
+    public static Task<HttpResponseMessage> SendWithRolesAsync(
+        this HttpClient client,
+        HttpMethod method,
+        string url,
+        object? body,
+        params string[] roles)
+    {
+        Claim[] claims =
+        [
+            new Claim("user_id", TestUserId.ToString()),
+            .. roles.Select(role => new Claim("role", role)),
+        ];
+
+        return SendWithClaimsAsync(client, method, url, body, claims);
+    }
+
+    private static async Task<HttpResponseMessage> SendWithClaimsAsync(
+        HttpClient client,
+        HttpMethod method,
+        string url,
+        object? body,
+        Claim[] claims)
+    {
         using var request = new HttpRequestMessage(method, new Uri(url, UriKind.Relative));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", GenerateJwt(tenantId, subTenantId ?? Guid.Empty));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", GenerateJwt(claims));
 
         if (body is not null)
         {
@@ -46,14 +81,8 @@ public static class TenantHttpClientExtensions
         return await client.SendAsync(request);
     }
 
-    private static string GenerateJwt(Guid tenantId, Guid subTenantId)
+    private static string GenerateJwt(Claim[] claims)
     {
-        Claim[] claims =
-        [
-            new Claim("user_id", TestUserId.ToString()),
-            new Claim("tenant_id", tenantId.ToString()),
-            new Claim("sub_tenant_id", subTenantId.ToString()),
-        ];
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
             Configuration["Jwt:SecretKey"] ?? throw new InvalidOperationException("Jwt:SecretKey not configured")));

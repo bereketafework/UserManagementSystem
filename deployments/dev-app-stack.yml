@@ -7,14 +7,16 @@
 # SECRETS : ${VARIABLES} are substituted from the shell that runs
 #           `docker stack deploy` (exported by the CI pipeline / manual script).
 #           Never write real passwords in this file.
+# NETWORK : create it once on the Swarm manager:
+#             docker network create --driver overlay template-service-dev-network
 # =============================================================================
 networks:
-  hst-dev-network:
+  template-service-dev-network:
     external: true
 
 services:
   template-service-dev-app:
-    image: ${REGISTRY:-192.168.1.2:5000}/hst/template-service:dev
+    image: ${REGISTRY:-localhost:5000}/template-service:dev
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_URLS=http://+:80
@@ -29,7 +31,7 @@ services:
       - RabbitMQ__Username=${RABBITMQ_USERNAME}
       - RabbitMQ__Password=${RABBITMQ_PASSWORD}
     networks:
-      - hst-dev-network
+      - template-service-dev-network
     ports:
       - target: 80
         published: 3100

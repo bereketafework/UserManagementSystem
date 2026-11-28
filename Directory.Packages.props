@@ -12,8 +12,8 @@
        group below.
     2. Add `<PackageReference Include="Name" />` (no version) to the project
        that needs it.
-  HST.Shared.* packages come from the private Azure DevOps feed configured in
-  NuGet.config.
+  Every package comes from nuget.org (see NuGet.config) - no private feed and
+  no credentials are needed to restore or build.
   =============================================================================
 -->
 <Project>
@@ -26,20 +26,10 @@
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.18.0.131500" />
   </ItemGroup>
 
-  <!-- HST shared libraries (private feed) + cross-layer packages -->
+  <!-- Cross-layer packages -->
   <ItemGroup>
-    <PackageVersion Include="HST.Shared.Base" Version="1.0.1" />
-    <PackageVersion Include="HST.Shared.Database" Version="1.0.0" />
-    <PackageVersion Include="HST.Shared.ExceptionHandler" Version="1.0.0" />
-    <PackageVersion Include="HST.Shared.Messaging" Version="1.0.11" />
-    <PackageVersion Include="HST.Shared.Dtos" Version="1.0.1" />
-    <PackageVersion Include="HST.Shared.Identity" Version="1.0.21" />
-    <PackageVersion Include="HST.Shared.Authorization" Version="1.0.18" />
-    <PackageVersion Include="HST.Shared.DistributedTransaction" Version="1.0.1" />
-    <PackageVersion Include="HST.Shared.Querying" Version="1.0.0" />
     <PackageVersion Include="FluentValidation" Version="11.6.0" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="11.6.0" />
-    <PackageVersion Include="Microsoft.AspNetCore.Http" Version="2.3.9" />
   </ItemGroup>
 
   <!-- Application -->
@@ -52,6 +42,7 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.2" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
     <PackageVersion Include="MassTransit" Version="8.0.0" />
+    <PackageVersion Include="MassTransit.RabbitMQ" Version="8.0.0" />
   </ItemGroup>
 
   <!-- WebAPI -->

@@ -5,8 +5,10 @@
 //           layer needs:
 //             - Controllers + JSON enums as strings ("Draft" not 0)
 //             - ValidationBehavior (runs FluentValidation before handlers)
+//             - GlobalExceptionHandler + ProblemDetails (RFC 7807 errors)
 //             - Swagger / OpenAPI with a "Bearer" JWT button
 //             - JWT authentication (Jwt:Issuer / Audience / SecretKey)
+//             - Authorization policies (AuthorizationPolicies.cs)
 //             - CORS policy for the SPA front-end (Cors:AllowedOrigins)
 //             - Health checks (/health, used by Docker HEALTHCHECK)
 //             - ICurrentUserAccessor implementation
@@ -19,6 +21,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using WebAPI.Authorization;
 using WebAPI.Middleware;
 using WebAPI.Services;
 
@@ -39,6 +42,10 @@ public static class WebApiDependencyInjection
 
         // FluentValidation in the MediatR pipeline
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+
+        // Exceptions -> ProblemDetails responses
+        services.AddProblemDetails();
+        services.AddExceptionHandler<GlobalExceptionHandler>();
 
         // Swagger / OpenAPI
         services.AddOpenApi();
@@ -66,7 +73,7 @@ public static class WebApiDependencyInjection
             });
         });
 
-        // Authentication (JWT issued by Identity Service)
+        // Authentication (JWT issued by your identity provider)
         string jwtSecret = configuration["Jwt:SecretKey"] is { Length: > 0 } secret
             ? secret
             : throw new InvalidOperationException("Jwt:SecretKey configuration is missing.");
@@ -86,7 +93,10 @@ public static class WebApiDependencyInjection
                     ClockSkew = TimeSpan.Zero,
                 };
             });
-        services.AddAuthorization();
+        services.AddAuthorizationBuilder()
+            .AddPolicy(AuthorizationPolicies.TenantAdministrator, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireRole(AuthorizationPolicies.TenantAdministratorRole));
 
         // CORS for the front-end
         string[] allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];

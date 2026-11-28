@@ -2,7 +2,7 @@
 // FILE    : CentralApiRoutes.cs
 // LAYER   : WebAPI -> Central -> Controllers
 // PURPOSE : Route registry for CENTRAL endpoints (not tenant-specific).
-// WHY     : HST rule "don't hard-code endpoints in controllers" - every route is
+// WHY     : Rule "don't hard-code endpoints in controllers" - every route is
 //           a constant here. TenantContextMiddleware uses ServicePrefix to SKIP
 //           tenant resolution for central routes.
 // FORMAT  : <service>/central/<protected|public|internal>/api/v1/<resource>
@@ -21,4 +21,11 @@ public static class CentralApiRoutes
     public const string ProtectedBaseV1 = ProtectedRouteBase + $"api/{Version1}";
     public const string PublicBaseV1 = PublicRouteBase + $"api/{Version1}";
     public const string InternalBaseV1 = InternalRouteBase + $"api/{Version1}";
+
+    // Relative action templates
+    public const string ById = "{id:guid}";
+    public const string TenantStatus = "{id:guid}/status";
+
+    // ---- Tenant administration - used as TenantsController's [Route] -------
+    public const string Tenants = ProtectedBaseV1 + "/tenants";
 }
