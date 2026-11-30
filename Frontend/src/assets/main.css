@@ -1,0 +1,197 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Class-based dark mode, toggled on <html> (see index.html + useTheme). */
+/* A ".light" island (e.g. the branding preview) opts back out inside a dark page. */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.light, .light *)));
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace;
+
+  --animate-indeterminate: indeterminate 1.1s ease-in-out infinite;
+  @keyframes indeterminate {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(350%);
+    }
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+}
+
+:root,
+.light {
+  --radius: 0.625rem;
+
+  --background: oklch(0.985 0.002 264);
+  --foreground: oklch(0.21 0.02 266);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.02 266);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.02 266);
+  --primary: oklch(0.511 0.23 277);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.962 0.006 264);
+  --secondary-foreground: oklch(0.26 0.02 266);
+  --muted: oklch(0.965 0.005 264);
+  --muted-foreground: oklch(0.52 0.02 264);
+  --accent: oklch(0.953 0.014 276);
+  --accent-foreground: oklch(0.32 0.08 277);
+  --destructive: oklch(0.577 0.215 27);
+  --destructive-foreground: oklch(0.985 0 0);
+  --success: oklch(0.56 0.13 155);
+  --warning: oklch(0.64 0.15 60);
+  --info: oklch(0.56 0.15 245);
+  --border: oklch(0.918 0.006 264);
+  --input: oklch(0.89 0.008 264);
+  --ring: oklch(0.585 0.2 277);
+
+  --sidebar: oklch(0.974 0.004 264);
+  --sidebar-foreground: oklch(0.33 0.02 266);
+  --sidebar-accent: oklch(0.935 0.01 270);
+  --sidebar-accent-foreground: oklch(0.2 0.03 270);
+  --sidebar-border: oklch(0.915 0.006 264);
+}
+
+.dark {
+  --background: oklch(0.16 0.008 270);
+  --foreground: oklch(0.96 0.004 264);
+  --card: oklch(0.196 0.01 270);
+  --card-foreground: oklch(0.96 0.004 264);
+  --popover: oklch(0.215 0.011 270);
+  --popover-foreground: oklch(0.96 0.004 264);
+  --primary: oklch(0.585 0.22 277);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.255 0.012 270);
+  --secondary-foreground: oklch(0.94 0.005 264);
+  --muted: oklch(0.24 0.01 270);
+  --muted-foreground: oklch(0.71 0.015 264);
+  --accent: oklch(0.27 0.025 276);
+  --accent-foreground: oklch(0.94 0.02 276);
+  --destructive: oklch(0.66 0.2 25);
+  --destructive-foreground: oklch(0.99 0 0);
+  --success: oklch(0.72 0.15 155);
+  --warning: oklch(0.8 0.14 75);
+  --info: oklch(0.72 0.13 240);
+  --border: oklch(1 0 0 / 0.085);
+  --input: oklch(1 0 0 / 0.13);
+  --ring: oklch(0.673 0.182 277);
+
+  --sidebar: oklch(0.18 0.009 270);
+  --sidebar-foreground: oklch(0.82 0.01 264);
+  --sidebar-accent: oklch(0.25 0.014 270);
+  --sidebar-accent-foreground: oklch(0.97 0.004 264);
+  --sidebar-border: oklch(1 0 0 / 0.07);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply min-h-dvh bg-background text-foreground antialiased;
+    font-feature-settings:
+      "cv02" 1,
+      "cv03" 1,
+      "cv04" 1,
+      "cv11" 1;
+  }
+
+  /* Edge/IE draw their own reveal and clear buttons; PasswordInput has its own toggle. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
+
+  ::selection {
+    @apply bg-primary/20;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+
+  /* Slim, theme-aware scrollbars. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility bg-grid {
+  background-image:
+    linear-gradient(to right, currentColor 1px, transparent 1px),
+    linear-gradient(to bottom, currentColor 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Route transition used by the app shell. */
+.page-enter-active,
+.page-leave-active {
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.page-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

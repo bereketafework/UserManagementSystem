@@ -20,6 +20,6 @@ else
 fi
 
 echo "Running pre-push checks: audit + build + test"
-"$MAKE_CMD" audit-strict
-"$MAKE_CMD" build
-"$MAKE_CMD" test
+"$MAKE_CMD" -C Backend audit-strict
+"$MAKE_CMD" -C Backend build
+"$MAKE_CMD" -C Backend test

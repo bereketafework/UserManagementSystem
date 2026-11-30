@@ -411,10 +411,12 @@ FodyWeavers.xsd
 # Ignore all .env files which may contain secrets
 *.env
 *.env.*
+# ...but keep the documented example settings (no secrets).
+!.env.example
 
 
 # Ignore test result files
-tests/ArchitecturalTests/TestResults/
+Backend/tests/ArchitecturalTests/TestResults/
 
 # Template additions
 artifacts/

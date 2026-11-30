@@ -1,0 +1,39 @@
+// =============================================================================
+// FILE    : Properties/launchSettings.json
+// PURPOSE : LOCAL run profiles (Visual Studio F5, `dotnet run --launch-profile`,
+//           `make run-dev`). Each profile sets the port and
+//           ASPNETCORE_ENVIRONMENT, which decides which appsettings.*.json is
+//           loaded.
+// NOTE    : Used only on developer machines - Docker/servers ignore this file.
+// =============================================================================
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "WebAPI-Dev": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": true,
+      "launchUrl": "user-management-service/swagger",
+      "applicationUrl": "http://localhost:9500;https://localhost:9501",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+    },
+    "WebAPI-Test": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "applicationUrl": "http://localhost:5002;https://localhost:5003",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Test" }
+    },
+    "WebAPI-Staging": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "applicationUrl": "http://localhost:5006;https://localhost:5007",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Staging" }
+    },
+    "WebAPI-Prod": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "applicationUrl": "http://localhost:5004;https://localhost:5005",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Production" }
+    }
+  }
+}

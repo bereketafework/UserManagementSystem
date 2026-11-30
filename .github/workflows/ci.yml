@@ -9,7 +9,8 @@
 # WHY     : Broken layering, style violations, failing domain rules or broken
 #           endpoints are caught before merge.
 # DEPLOY  : Add a job that SSHes into your Swarm manager and runs
-#           deployments/manual-deploy.sh (secrets from repository secrets).
+#           Backend/deployments/manual-deploy.sh (secrets from repository secrets).
+# LAYOUT  : Backend/ = .NET solution, Frontend/ = Vue app (separate jobs).
 # =============================================================================
 name: CI
 
@@ -24,6 +25,11 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+
+    # The .NET solution lives in Backend/.
+    defaults:
+      run:
+        working-directory: Backend
 
     services:
       postgres:
@@ -40,7 +46,7 @@ jobs:
 
     env:
       # Override the placeholders in appsettings.Test.json (Section__Key).
-      ConnectionStrings__CentralDatabase: Host=localhost;Port=5432;Database=template_service_central_test_db;Username=postgres;Password=ci-only-password
+      ConnectionStrings__CentralDatabase: Host=localhost;Port=5432;Database=user_management_service_central_test_db;Username=postgres;Password=ci-only-password
       TenantDatabase__Password: ci-only-password
 
     steps:
@@ -51,10 +57,35 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Restore
-        run: dotnet restore template-service.sln
+        run: dotnet restore user-management-service.sln
 
       - name: Build (zero warnings)
-        run: dotnet build template-service.sln --configuration Release --no-restore
+        run: dotnet build user-management-service.sln --configuration Release --no-restore
 
       - name: Tests
-        run: dotnet test template-service.sln --configuration Release --no-build
+        run: dotnet test user-management-service.sln --configuration Release --no-build
+
+  frontend:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: Frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build

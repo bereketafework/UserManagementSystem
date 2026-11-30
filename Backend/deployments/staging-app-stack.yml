@@ -1,0 +1,46 @@
+# =============================================================================
+# FILE    : deployments/staging-app-stack.yml
+# PURPOSE : Docker Swarm stack definition for the staging environment
+#           (docker stack deploy -c deployments/staging-app-stack.yml <stack>).
+# WHY     : Declares image tag, environment, networks, published port, replicas
+#           and restart policy in version control.
+# SECRETS : ${VARIABLES} are substituted from the shell that runs
+#           `docker stack deploy` (exported by the CI pipeline / manual script).
+#           Never write real passwords in this file.
+# NETWORK : create it once on the Swarm manager:
+#             docker network create --driver overlay user-management-service-staging-network
+# =============================================================================
+networks:
+  user-management-service-staging-network:
+    external: true
+
+services:
+  user-management-service-staging-app:
+    image: ${REGISTRY:-localhost:5000}/user-management-service:staging
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Staging
+      - ASPNETCORE_URLS=http://+:80
+      - ConnectionStrings__CentralDatabase=${CENTRAL_DB_CONNECTION}
+      - TenantDatabase__Host=${TENANT_DB_HOST}
+      - TenantDatabase__Port=${TENANT_DB_PORT:-5432}
+      - TenantDatabase__Username=${TENANT_DB_USERNAME}
+      - TenantDatabase__Password=${TENANT_DB_PASSWORD}
+      - Encryption__Key=${ENCRYPTION_KEY}
+      - Jwt__SecretKey=${JWT_SECRET_KEY}
+      - RabbitMQ__Host=${RABBITMQ_HOST}
+      - RabbitMQ__Username=${RABBITMQ_USERNAME}
+      - RabbitMQ__Password=${RABBITMQ_PASSWORD}
+    networks:
+      - user-management-service-staging-network
+    ports:
+      - target: 80
+        published: 3101
+        protocol: tcp
+        mode: ingress
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == worker
+      restart_policy:
+        condition: any

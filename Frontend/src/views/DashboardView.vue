@@ -1,0 +1,351 @@
+<script setup lang="ts">
+import {
+  ArrowRight,
+  Copy,
+  LogIn,
+  MailCheck,
+  Palette,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+  UserPlus,
+  Users,
+  UserX,
+} from "@lucide/vue";
+import { computed, ref } from "vue";
+
+import CompanyMark from "@/components/shared/CompanyMark.vue";
+import EmptyState from "@/components/shared/EmptyState.vue";
+import SplitBar from "@/components/shared/SplitBar.vue";
+import StatCard from "@/components/shared/StatCard.vue";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Skeleton,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui";
+import { useSessionActions } from "@/composables/useSessionActions";
+import { useUsersQuery, useUserStatsQuery } from "@/composables/useUsers";
+import { fromNow, greeting } from "@/lib/format";
+import { useBrandingStore } from "@/stores/branding";
+import { useSessionStore } from "@/stores/session";
+import { useUiStore } from "@/stores/ui";
+import { useUserActionsStore } from "@/stores/userActions";
+import type { UserDto } from "@/types/api";
+
+const SAMPLE_SIZE = 100; // backend maximum page size
+
+const session = useSessionStore();
+const branding = useBrandingStore();
+const ui = useUiStore();
+
+const companyLabel = computed(() => branding.brandName ?? session.workspace?.companyName);
+const showWelcome = computed(
+  () => !!(branding.active?.welcomeMessage?.trim() || branding.active?.tagline?.trim()),
+);
+const actions = useUserActionsStore();
+const { signInLink, copySignInLink } = useSessionActions();
+
+const { data: stats, isPending: statsPending } = useUserStatsQuery();
+const { data: sample, isPending: samplePending } = useUsersQuery({
+  pageNumber: 1,
+  pageSize: SAMPLE_SIZE,
+});
+
+const firstName = computed(() => session.profile?.fullName.split(" ")[0] ?? "there");
+const pct = (part?: number, whole?: number) =>
+  part != null && whole ? `${Math.round((part / whole) * 100)}% of everyone` : undefined;
+
+// The API lists users alphabetically, so activity views are derived from one page.
+const people = computed<UserDto[]>(() => sample.value?.items ?? []);
+const truncated = computed(() => (sample.value?.totalCount ?? 0) > people.value.length);
+const recentlyActive = computed(() =>
+  people.value
+    .filter((u) => u.lastLoginAt)
+    .sort((a, b) => b.lastLoginAt!.localeCompare(a.lastLoginAt!))
+    .slice(0, 6),
+);
+const newest = computed(() =>
+  [...people.value].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6),
+);
+const pendingInvites = computed(() => people.value.filter((u) => u.mustChangePassword));
+
+const activityTab = ref<"active" | "newest" | "pending">("active");
+const lists = computed(() => ({
+  active: {
+    items: recentlyActive.value,
+    empty: "Nobody has signed in yet.",
+    time: (u: UserDto) => `Signed in ${fromNow(u.lastLoginAt)}`,
+  },
+  newest: {
+    items: newest.value,
+    empty: "No teammates yet.",
+    time: (u: UserDto) => `Added ${fromNow(u.createdAt)}`,
+  },
+  pending: {
+    items: pendingInvites.value.slice(0, 6),
+    empty: "Everyone has finished setting up their account.",
+    time: (u: UserDto) => `Invited ${fromNow(u.createdAt)}`,
+  },
+}));
+
+const isSolo = computed(() => session.isAdmin && stats.value?.total === 1);
+</script>
+
+<template>
+  <div class="grid grid-cols-1 gap-6">
+    <!-- Greeting -->
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight">{{ greeting() }}, {{ firstName }}</h1>
+        <p class="mt-1 text-sm text-muted-foreground">
+          Here's who has access to {{ companyLabel }} today.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="outline" as-child>
+          <RouterLink :to="{ name: 'users' }"><Users /> View users</RouterLink>
+        </Button>
+        <Button v-if="session.isAdmin" @click="actions.invite()"><UserPlus /> Invite user</Button>
+      </div>
+    </div>
+
+    <!-- Company welcome (set by an admin on the Branding page) -->
+    <Card
+      v-if="showWelcome"
+      class="relative overflow-hidden border-primary/20 bg-gradient-to-br from-primary/10 via-card to-card"
+    >
+      <div
+        class="pointer-events-none absolute -top-16 -right-16 size-56 rounded-full bg-primary/10 blur-3xl"
+        aria-hidden="true"
+      />
+      <CardContent class="relative flex flex-col gap-4 sm:flex-row sm:items-start">
+        <CompanyMark :name="companyLabel" :logo-url="branding.logoUrl" size="lg" />
+        <div class="grid min-w-0 flex-1 gap-1">
+          <p class="font-semibold">{{ companyLabel }}</p>
+          <p v-if="branding.active?.tagline" class="text-sm text-muted-foreground">
+            {{ branding.active.tagline }}
+          </p>
+          <p
+            v-if="branding.active?.welcomeMessage"
+            class="mt-1 text-sm leading-relaxed whitespace-pre-line"
+          >
+            {{ branding.active.welcomeMessage }}
+          </p>
+        </div>
+        <Button v-if="session.isAdmin" variant="ghost" size="sm" as-child>
+          <RouterLink :to="{ name: 'company' }"><Palette /> Customize</RouterLink>
+        </Button>
+      </CardContent>
+    </Card>
+
+    <!-- Onboarding -->
+    <Card
+      v-if="isSolo"
+      class="relative overflow-hidden border-primary/30 bg-gradient-to-br from-primary/10 via-card to-card"
+    >
+      <CardContent class="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <span
+          class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-lg shadow-primary/30"
+        >
+          <Sparkles class="size-5" />
+        </span>
+        <div class="grid flex-1 gap-1">
+          <p class="font-semibold">Your workspace is set up. Invite your team next.</p>
+          <p class="text-sm text-muted-foreground">
+            Each teammate gets a one-time password by email and signs in with your company name.
+          </p>
+        </div>
+        <Button @click="actions.invite()"><UserPlus /> Invite your first teammate</Button>
+      </CardContent>
+    </Card>
+
+    <!-- KPIs -->
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatCard
+        label="Total users"
+        :value="stats?.total"
+        :icon="Users"
+        caption="Everyone in the workspace"
+        :loading="statsPending"
+      />
+      <StatCard
+        label="Active"
+        :value="stats?.active"
+        :icon="UserCheck"
+        :caption="pct(stats?.active, stats?.total)"
+        :loading="statsPending"
+      />
+      <StatCard
+        label="Inactive"
+        :value="stats?.inactive"
+        :icon="UserX"
+        :caption="stats?.inactive ? 'Blocked from signing in' : 'No one is blocked'"
+        :loading="statsPending"
+      />
+      <StatCard
+        label="Admins"
+        :value="stats?.admins"
+        :icon="ShieldCheck"
+        :caption="pct(stats?.admins, stats?.total)"
+        :loading="statsPending"
+      />
+    </div>
+
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <!-- Activity -->
+      <Card class="min-w-0">
+        <CardHeader>
+          <CardTitle>Activity</CardTitle>
+          <CardDescription>
+            Recent sign-ins, new teammates and pending invitations.
+          </CardDescription>
+          <template #action>
+            <Button variant="ghost" size="sm" as-child>
+              <RouterLink :to="{ name: 'users' }">All users <ArrowRight /></RouterLink>
+            </Button>
+          </template>
+        </CardHeader>
+        <CardContent class="pt-3">
+          <Tabs v-model="activityTab">
+            <TabsList class="mb-2">
+              <TabsTrigger value="active"><LogIn /> Recently active</TabsTrigger>
+              <TabsTrigger value="newest"><Sparkles /> Newest</TabsTrigger>
+              <TabsTrigger value="pending">
+                <MailCheck /> Pending
+                <Badge v-if="pendingInvites.length" variant="warning" class="px-1.5 py-0">{{
+                  pendingInvites.length
+                }}</Badge>
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent v-for="(list, key) in lists" :key="key" :value="key" class="outline-none">
+              <ul v-if="samplePending" class="grid gap-1">
+                <li v-for="i in 5" :key="i" class="flex items-center gap-3 px-2 py-2.5">
+                  <Skeleton class="size-9 rounded-full" />
+                  <div class="grid flex-1 gap-1.5">
+                    <Skeleton class="h-3.5 w-36" />
+                    <Skeleton class="h-3 w-48" />
+                  </div>
+                </li>
+              </ul>
+              <EmptyState
+                v-else-if="!list.items.length"
+                :icon="Users"
+                :title="list.empty"
+                class="py-10"
+              />
+              <ul v-else class="grid gap-0.5">
+                <li v-for="user in list.items" :key="user.id">
+                  <button
+                    type="button"
+                    class="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/30"
+                    @click="ui.openUser(user.id)"
+                  >
+                    <Avatar :name="user.fullName" :seed="user.email" />
+                    <span class="grid min-w-0 flex-1 leading-tight">
+                      <span class="truncate text-sm font-medium">{{ user.fullName }}</span>
+                      <span class="truncate text-[13px] text-muted-foreground">{{
+                        user.email
+                      }}</span>
+                    </span>
+                    <span class="hidden text-xs text-muted-foreground sm:block">{{
+                      list.time(user)
+                    }}</span>
+                  </button>
+                </li>
+              </ul>
+            </TabsContent>
+          </Tabs>
+          <p v-if="truncated" class="mt-3 text-xs text-muted-foreground">
+            Based on the first {{ people.length }} people alphabetically.
+          </p>
+        </CardContent>
+      </Card>
+
+      <div class="grid min-w-0 grid-cols-1 content-start gap-6">
+        <!-- Composition -->
+        <Card>
+          <CardHeader>
+            <CardTitle>Team composition</CardTitle>
+            <CardDescription>How access is split across your team.</CardDescription>
+          </CardHeader>
+          <CardContent class="grid grid-cols-1 gap-6 pt-4">
+            <template v-if="statsPending">
+              <div v-for="i in 2" :key="i" class="grid gap-3">
+                <Skeleton class="h-2 w-full rounded-full" />
+                <Skeleton class="h-4 w-full" />
+                <Skeleton class="h-4 w-full" />
+              </div>
+            </template>
+            <template v-else-if="stats && stats.total">
+              <div class="grid gap-2.5">
+                <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  Status
+                </p>
+                <SplitBar
+                  label="Status"
+                  :parts="[
+                    { key: 'active', label: 'Active', value: stats.active, swatch: 'bg-primary' },
+                    {
+                      key: 'inactive',
+                      label: 'Inactive',
+                      value: stats.inactive,
+                      swatch: 'bg-muted-foreground/35',
+                    },
+                  ]"
+                />
+              </div>
+              <div class="grid gap-2.5">
+                <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  Role
+                </p>
+                <SplitBar
+                  label="Role"
+                  :parts="[
+                    { key: 'admins', label: 'Admins', value: stats.admins, swatch: 'bg-primary' },
+                    {
+                      key: 'members',
+                      label: 'Members',
+                      value: stats.members,
+                      swatch: 'bg-muted-foreground/35',
+                    },
+                  ]"
+                />
+              </div>
+            </template>
+            <p v-else class="text-sm text-muted-foreground">No users yet.</p>
+          </CardContent>
+        </Card>
+
+        <!-- Share -->
+        <Card>
+          <CardHeader>
+            <CardTitle>Sign-in link</CardTitle>
+            <CardDescription
+              >Teammates sign in with your company name, so there's no ID to look
+              up.</CardDescription
+            >
+          </CardHeader>
+          <CardContent class="grid grid-cols-1 gap-3 pt-4">
+            <div class="flex items-center gap-2 rounded-lg border bg-muted/40 py-1.5 pr-1.5 pl-3">
+              <span class="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{{
+                signInLink
+              }}</span>
+              <Button size="sm" variant="outline" @click="copySignInLink"><Copy /> Copy</Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  </div>
+</template>

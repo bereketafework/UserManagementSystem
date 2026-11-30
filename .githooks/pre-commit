@@ -73,6 +73,6 @@ if echo "$STAGED_FILES" | grep -Eiq '(^|/)(Migrations|Database/Migrations)/'; th
   fi
 fi
 
-# 5. Format + strict build
-"$MAKE_CMD" format-check
-"$MAKE_CMD" build-strict
+# 5. Format + strict build (the .NET solution lives in Backend/)
+"$MAKE_CMD" -C Backend format-check
+"$MAKE_CMD" -C Backend build-strict
