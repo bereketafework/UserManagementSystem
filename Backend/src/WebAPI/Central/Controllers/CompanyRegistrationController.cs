@@ -3,7 +3,9 @@
 // LAYER   : WebAPI -> Central -> Controllers
 // PURPOSE : Public company (tenant) self-registration endpoint:
 //             POST /tenants/register -> RegisterCompanyCommand (201 / 400 / 409)
-//           Creates <CompanyName>Db, seeds the first admin user and emails an OTP.
+//           Creates <CompanyName>Db, makes the company email its Administrator
+//           (reusing the account when the email already has one), subscribes the
+//           company to the chosen products and emails sign-in instructions.
 // =============================================================================
 using Application.Central.External.Tenant.RegisterCompany;
 using MediatR;
@@ -34,7 +36,8 @@ public sealed class CompanyRegistrationController(IMediator mediator) : Controll
                 request.CompanyName,
                 request.CompanyEmail,
                 request.AdminFullName,
-                request.DefaultLocale),
+                request.DefaultLocale,
+                request.Products),
             cancellationToken);
 
         return StatusCode(StatusCodes.Status201Created, registered);

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import {
   ArrowRight,
+  Ban,
   Copy,
+  Lock,
   LogIn,
   MailCheck,
   Palette,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   UserCheck,
@@ -33,14 +36,18 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui";
+import { useAccessQuery } from "@/composables/useAccess";
 import { useSessionActions } from "@/composables/useSessionActions";
 import { useUsersQuery, useUserStatsQuery } from "@/composables/useUsers";
-import { fromNow, greeting } from "@/lib/format";
+import { getErrorMessage } from "@/lib/api/errors";
+import { formatDate, fromNow, greeting } from "@/lib/format";
+import { PERMISSIONS, PLATFORM_PRODUCT, productIcon } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
 import { useBrandingStore } from "@/stores/branding";
 import { useSessionStore } from "@/stores/session";
 import { useUiStore } from "@/stores/ui";
 import { useUserActionsStore } from "@/stores/userActions";
-import type { UserDto } from "@/types/api";
+import type { ProductAccessDto, UserDto } from "@/types/api";
 
 const SAMPLE_SIZE = 100; // backend maximum page size
 
@@ -55,11 +62,57 @@ const showWelcome = computed(
 const actions = useUserActionsStore();
 const { signInLink, copySignInLink } = useSessionActions();
 
+const canReadUsers = computed(() => session.can(PERMISSIONS.usersRead));
+const canManageUsers = computed(() => session.can(PERMISSIONS.usersManage));
+const canBrand = computed(() => session.can(PERMISSIONS.brandingManage));
+
 const { data: stats, isPending: statsPending } = useUserStatsQuery();
-const { data: sample, isPending: samplePending } = useUsersQuery({
-  pageNumber: 1,
-  pageSize: SAMPLE_SIZE,
-});
+const { data: sample, isPending: samplePending } = useUsersQuery(
+  { pageNumber: 1, pageSize: SAMPLE_SIZE },
+  canReadUsers,
+);
+
+// Products (ERP / LMS / EMR): accessible, subscribed without access, or not subscribed.
+const {
+  data: access,
+  isPending: accessPending,
+  isError: accessError,
+  error: accessErrorDetail,
+  refetch: refetchAccess,
+} = useAccessQuery();
+
+function productState(product: ProductAccessDto) {
+  if (product.accessible) {
+    return {
+      label: "Access",
+      variant: "success" as const,
+      icon: null,
+      hint: product.expiresAt
+        ? `Subscribed until ${formatDate(product.expiresAt)}.`
+        : "Included in your role.",
+    };
+  }
+  if (product.subscribed) {
+    return {
+      label: "No access",
+      variant: "warning" as const,
+      icon: Lock,
+      hint: "Your company uses it, but your role doesn't include it. Ask an administrator.",
+    };
+  }
+  return {
+    label: "Not subscribed",
+    variant: "outline" as const,
+    icon: Ban,
+    hint: `${companyLabel.value} hasn't subscribed to ${product.name}.`,
+  };
+}
+
+const productCards = computed(() =>
+  (access.value?.products ?? [])
+    .filter((p) => p.code.toLowerCase() !== PLATFORM_PRODUCT)
+    .map((product) => ({ product, state: productState(product) })),
+);
 
 const firstName = computed(() => session.profile?.fullName.split(" ")[0] ?? "there");
 const pct = (part?: number, whole?: number) =>
@@ -98,7 +151,7 @@ const lists = computed(() => ({
   },
 }));
 
-const isSolo = computed(() => session.isAdmin && stats.value?.total === 1);
+const isSolo = computed(() => canManageUsers.value && stats.value?.total === 1);
 </script>
 
 <template>
@@ -108,14 +161,18 @@ const isSolo = computed(() => session.isAdmin && stats.value?.total === 1);
       <div>
         <h1 class="text-2xl font-semibold tracking-tight">{{ greeting() }}, {{ firstName }}</h1>
         <p class="mt-1 text-sm text-muted-foreground">
-          Here's who has access to {{ companyLabel }} today.
+          {{
+            canReadUsers
+              ? `Here's who has access to ${companyLabel} today.`
+              : `Here's what you can use in ${companyLabel}.`
+          }}
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <Button variant="outline" as-child>
+        <Button v-if="canReadUsers" variant="outline" as-child>
           <RouterLink :to="{ name: 'users' }"><Users /> View users</RouterLink>
         </Button>
-        <Button v-if="session.isAdmin" @click="actions.invite()"><UserPlus /> Invite user</Button>
+        <Button v-if="canManageUsers" @click="actions.invite()"><UserPlus /> Invite user</Button>
       </div>
     </div>
 
@@ -142,7 +199,7 @@ const isSolo = computed(() => session.isAdmin && stats.value?.total === 1);
             {{ branding.active.welcomeMessage }}
           </p>
         </div>
-        <Button v-if="session.isAdmin" variant="ghost" size="sm" as-child>
+        <Button v-if="canBrand" variant="ghost" size="sm" as-child>
           <RouterLink :to="{ name: 'company' }"><Palette /> Customize</RouterLink>
         </Button>
       </CardContent>
@@ -162,15 +219,75 @@ const isSolo = computed(() => session.isAdmin && stats.value?.total === 1);
         <div class="grid flex-1 gap-1">
           <p class="font-semibold">Your workspace is set up. Invite your team next.</p>
           <p class="text-sm text-muted-foreground">
-            Each teammate gets a one-time password by email and signs in with your company name.
+            Each teammate gets an email with everything they need to sign in.
           </p>
         </div>
         <Button @click="actions.invite()"><UserPlus /> Invite your first teammate</Button>
       </CardContent>
     </Card>
 
+    <!-- Products -->
+    <Card>
+      <CardHeader>
+        <CardTitle>Products</CardTitle>
+        <CardDescription>The products you can open in {{ companyLabel }}.</CardDescription>
+      </CardHeader>
+      <CardContent class="pt-4">
+        <div v-if="accessPending" class="grid gap-3 md:grid-cols-3">
+          <Skeleton v-for="i in 3" :key="i" class="h-36 rounded-lg" />
+        </div>
+        <div
+          v-else-if="accessError"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed p-4 text-sm text-muted-foreground"
+        >
+          {{ getErrorMessage(accessErrorDetail, "Couldn't load your products.") }}
+          <Button variant="outline" size="sm" @click="refetchAccess()"
+            ><RefreshCw /> Try again</Button
+          >
+        </div>
+        <p v-else-if="!productCards.length" class="text-sm text-muted-foreground">
+          No products are available yet.
+        </p>
+        <ul v-else class="grid gap-3 md:grid-cols-3">
+          <li
+            v-for="{ product, state } in productCards"
+            :key="product.code"
+            :class="
+              cn('flex flex-col gap-3 rounded-lg border p-4', !product.accessible && 'bg-muted/40')
+            "
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span
+                :class="
+                  cn(
+                    'flex size-9 items-center justify-center rounded-lg',
+                    product.accessible
+                      ? 'bg-primary/10 text-primary'
+                      : 'bg-muted text-muted-foreground',
+                  )
+                "
+              >
+                <component :is="productIcon(product.code)" class="size-4" />
+              </span>
+              <Badge :variant="state.variant" :dot="product.accessible">
+                <component :is="state.icon" v-if="state.icon" />
+                {{ state.label }}
+              </Badge>
+            </div>
+            <div class="grid gap-1">
+              <p :class="cn('font-semibold', !product.accessible && 'text-muted-foreground')">
+                {{ product.name }}
+              </p>
+              <p class="line-clamp-2 text-sm text-muted-foreground">{{ product.description }}</p>
+            </div>
+            <p class="mt-auto text-xs text-muted-foreground">{{ state.hint }}</p>
+          </li>
+        </ul>
+      </CardContent>
+    </Card>
+
     <!-- KPIs -->
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div v-if="canReadUsers" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
         label="Total users"
         :value="stats?.total"
@@ -193,17 +310,17 @@ const isSolo = computed(() => session.isAdmin && stats.value?.total === 1);
         :loading="statsPending"
       />
       <StatCard
-        label="Admins"
-        :value="stats?.admins"
+        label="Administrators"
+        :value="stats?.administrators"
         :icon="ShieldCheck"
-        :caption="pct(stats?.admins, stats?.total)"
+        :caption="pct(stats?.administrators, stats?.total)"
         :loading="statsPending"
       />
     </div>
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <div :class="cn('grid gap-6', canReadUsers && 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]')">
       <!-- Activity -->
-      <Card class="min-w-0">
+      <Card v-if="canReadUsers" class="min-w-0">
         <CardHeader>
           <CardTitle>Activity</CardTitle>
           <CardDescription>
@@ -274,7 +391,7 @@ const isSolo = computed(() => session.isAdmin && stats.value?.total === 1);
 
       <div class="grid min-w-0 grid-cols-1 content-start gap-6">
         <!-- Composition -->
-        <Card>
+        <Card v-if="canReadUsers">
           <CardHeader>
             <CardTitle>Team composition</CardTitle>
             <CardDescription>How access is split across your team.</CardDescription>
@@ -312,11 +429,16 @@ const isSolo = computed(() => session.isAdmin && stats.value?.total === 1);
                 <SplitBar
                   label="Role"
                   :parts="[
-                    { key: 'admins', label: 'Admins', value: stats.admins, swatch: 'bg-primary' },
                     {
-                      key: 'members',
-                      label: 'Members',
-                      value: stats.members,
+                      key: 'administrators',
+                      label: 'Administrators',
+                      value: stats.administrators,
+                      swatch: 'bg-primary',
+                    },
+                    {
+                      key: 'others',
+                      label: 'Other roles',
+                      value: stats.others,
                       swatch: 'bg-muted-foreground/35',
                     },
                   ]"
@@ -332,8 +454,7 @@ const isSolo = computed(() => session.isAdmin && stats.value?.total === 1);
           <CardHeader>
             <CardTitle>Sign-in link</CardTitle>
             <CardDescription
-              >Teammates sign in with your company name, so there's no ID to look
-              up.</CardDescription
+              >Opens the sign-in page with {{ companyLabel }} already selected.</CardDescription
             >
           </CardHeader>
           <CardContent class="grid grid-cols-1 gap-3 pt-4">

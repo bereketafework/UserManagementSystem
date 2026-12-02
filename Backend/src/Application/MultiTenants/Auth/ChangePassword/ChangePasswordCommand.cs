@@ -1,16 +1,15 @@
 // =============================================================================
 // FILE    : ChangePasswordCommand.cs
 // LAYER   : Application -> MultiTenants -> Auth -> ChangePassword
-// PURPOSE : Changes a user's password using either their one-time password (OTP)
-//           or their existing permanent password, in the company identified by
-//           its name.
+// PURPOSE : Sets the global account's password - with the one-time password
+//           during onboarding, or with the current password afterwards. The
+//           new password works for every company the account belongs to.
 // =============================================================================
 using MediatR;
 
 namespace Application.MultiTenants.Auth.ChangePassword;
 
 public sealed record ChangePasswordCommand(
-    string CompanyName,
     string Email,
     string CurrentPassword,
     string NewPassword) : IRequest<ChangePasswordResponseDto>;

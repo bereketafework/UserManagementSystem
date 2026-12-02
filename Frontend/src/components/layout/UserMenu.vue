@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import {
+  Check,
   ChevronsUpDown,
   CircleHelp,
   Link2,
+  LoaderCircle,
   LogOut,
   Mail,
   Palette,
   Settings,
   ShieldCheck,
 } from "@lucide/vue";
+import { computed } from "vue";
 import { useRouter } from "vue-router";
 
+import CompanyMark from "@/components/shared/CompanyMark.vue";
 import {
   Avatar,
   DropdownMenu,
@@ -21,6 +25,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui";
 import { useSessionActions } from "@/composables/useSessionActions";
+import { useWorkspaceSwitcher } from "@/composables/useWorkspaces";
+import { PERMISSIONS } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { useBrandingStore } from "@/stores/branding";
 import { useSessionStore } from "@/stores/session";
@@ -32,6 +38,9 @@ withDefaults(defineProps<{ variant?: "sidebar" | "avatar"; collapsed?: boolean }
 
 const session = useSessionStore();
 const branding = useBrandingStore();
+const switcher = useWorkspaceSwitcher();
+
+const roleNames = computed(() => session.roles.map((r) => r.name).join(", "));
 
 function openExternal(url: string): void {
   window.open(url, "_blank", "noopener,noreferrer");
@@ -80,16 +89,49 @@ const { copySignInLink, signOut } = useSessionActions();
           <span class="truncate text-xs">{{ session.profile?.email }}</span>
         </span>
       </DropdownMenuLabel>
-      <div v-if="session.isAdmin" class="px-2 pb-1.5">
-        <span class="inline-flex items-center gap-1 text-xs text-primary">
-          <ShieldCheck class="size-3.5" /> Workspace admin
+      <div v-if="roleNames" class="px-2 pb-1.5">
+        <span class="inline-flex max-w-full items-center gap-1 text-xs text-primary">
+          <ShieldCheck class="size-3.5 shrink-0" />
+          <span class="truncate">{{ roleNames }}</span>
         </span>
       </div>
+
+      <!-- Workspace switcher: only for accounts in more than one company -->
+      <template v-if="switcher.canSwitch.value">
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
+        <div class="max-h-56 overflow-y-auto">
+          <DropdownMenuItem
+            v-for="ws in switcher.workspaces.value"
+            :key="ws.companyName"
+            :disabled="!!switcher.switchingTo.value"
+            :aria-current="switcher.isCurrent(ws.companyName) ? 'true' : undefined"
+            @select="switcher.switchTo(ws.companyName)"
+          >
+            <CompanyMark
+              :name="ws.companyName"
+              :logo-url="branding.cachedFor(ws.companyName)?.logo?.dataUrl"
+              size="sm"
+              class="size-5 rounded text-[9px]"
+            />
+            <span class="min-w-0 flex-1 truncate">{{ ws.companyName }}</span>
+            <LoaderCircle
+              v-if="switcher.switchingTo.value === ws.companyName"
+              class="animate-spin"
+            />
+            <Check v-else-if="switcher.isCurrent(ws.companyName)" class="text-primary" />
+          </DropdownMenuItem>
+        </div>
+      </template>
+
       <DropdownMenuSeparator />
       <DropdownMenuItem @select="router.push({ name: 'settings', params: { tab: 'profile' } })">
         <Settings /> Account settings
       </DropdownMenuItem>
-      <DropdownMenuItem v-if="session.isAdmin" @select="router.push({ name: 'company' })">
+      <DropdownMenuItem
+        v-if="session.can(PERMISSIONS.brandingManage)"
+        @select="router.push({ name: 'company' })"
+      >
         <Palette /> Customize branding
       </DropdownMenuItem>
       <DropdownMenuItem @select="copySignInLink"> <Link2 /> Copy sign-in link </DropdownMenuItem>

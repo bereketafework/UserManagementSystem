@@ -1,9 +1,10 @@
 // =============================================================================
 // FILE    : RegisterUserCommand.cs
 // LAYER   : Application -> MultiTenants -> User -> RegisterUser
-// PURPOSE : Registers a new user inside the resolved company (tenant) DB.
+// PURPOSE : Adds a person to the current company with the given roles
+//           (default: Member). Works for brand-new emails and for people who
+//           already have an account in another company.
 // =============================================================================
-using Domain.MultiTenants.User;
 using MediatR;
 
 namespace Application.MultiTenants.User.RegisterUser;
@@ -11,4 +12,4 @@ namespace Application.MultiTenants.User.RegisterUser;
 public sealed record RegisterUserCommand(
     string Email,
     string FullName,
-    UserRole Role = UserRole.Member) : IRequest<UserDto>;
+    IReadOnlyList<Guid>? RoleIds = null) : IRequest<UserDto>;

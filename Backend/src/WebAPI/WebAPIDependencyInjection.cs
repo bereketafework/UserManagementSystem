@@ -2,15 +2,18 @@
 // FILE    : WebAPIDependencyInjection.cs
 // LAYER   : WebAPI
 // PURPOSE : `services.AddWebAPI(configuration)` - registers controllers, FluentValidation,
-//           ProblemDetails, Swagger with JWT documentation, JWT auth,
-//           authorization policies, CORS, health checks, and ICurrentUserAccessor.
+//           ProblemDetails, Swagger with JWT documentation, JWT + platform
+//           API-key authentication, authorization policies and permission
+//           checks, CORS, health checks, and ICurrentUserAccessor.
 // =============================================================================
 using System.Text;
 using System.Text.Json.Serialization;
 using Application.Abstractions.Interfaces;
 using Infrastructure.Security;
 using MediatR;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using WebAPI.Authorization;
@@ -84,18 +87,29 @@ public static class WebApiDependencyInjection
                     ValidateLifetime = true,
                     ClockSkew = TimeSpan.Zero,
                 };
-            });
+            })
+            .AddScheme<AuthenticationSchemeOptions, PlatformApiKeyAuthenticationHandler>(
+                PlatformApiKeyAuthenticationHandler.SchemeName, _ => { });
 
+        services.Configure<PlatformOperatorOptions>(configuration.GetSection(PlatformOperatorOptions.SectionName));
+
+        // Authorization: named policies + [HasPermission] (roles x subscriptions, live data)
         services.AddAuthorizationBuilder()
-            .AddPolicy(AuthorizationPolicies.CompanyAdministrator, policy => policy
-                .RequireAuthenticatedUser()
-                .RequireAssertion(ctx =>
-                    !ctx.User.HasClaim(JwtTokenGenerator.TokenUseClaim, JwtTokenGenerator.PasswordResetTokenUse)
-                    && ctx.User.IsInRole(AuthorizationPolicies.CompanyAdministratorRole)))
             .AddPolicy(AuthorizationPolicies.TenantUser, policy => policy
                 .RequireAuthenticatedUser()
-                .RequireAssertion(ctx =>
-                    !ctx.User.HasClaim(JwtTokenGenerator.TokenUseClaim, JwtTokenGenerator.PasswordResetTokenUse)));
+                .RequireClaim(JwtTokenGenerator.TokenUseClaim, JwtTokenGenerator.AccessTokenUse))
+            .AddPolicy(AuthorizationPolicies.AccountSession, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireClaim(
+                    JwtTokenGenerator.TokenUseClaim,
+                    JwtTokenGenerator.AccessTokenUse,
+                    JwtTokenGenerator.WorkspaceSelectionTokenUse))
+            .AddPolicy(AuthorizationPolicies.PlatformOperator, policy => policy
+                .AddAuthenticationSchemes(PlatformApiKeyAuthenticationHandler.SchemeName)
+                .RequireAuthenticatedUser());
+
+        services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
+        services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
         // CORS for the front-end.
         // TODO: temporarily allows every origin. Restore the origin allow-list

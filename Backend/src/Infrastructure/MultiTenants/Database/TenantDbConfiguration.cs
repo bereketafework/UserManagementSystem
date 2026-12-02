@@ -15,10 +15,12 @@
 // =============================================================================
 using Application.Abstractions.Interfaces;
 using Domain.MultiTenants.Branding;
+using Domain.MultiTenants.Role;
 using Domain.MultiTenants.User;
 using Infrastructure.Common.Database;
 using Infrastructure.MultiTenants.Branding;
 using Infrastructure.MultiTenants.Database.Services;
+using Infrastructure.MultiTenants.Role;
 using Infrastructure.MultiTenants.User;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -56,6 +58,7 @@ public static class TenantDbConfiguration
 
         // ---- Tenant repositories (one line per feature) ----
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<ICompanyBrandingRepository, CompanyBrandingRepository>();
 
         return services;

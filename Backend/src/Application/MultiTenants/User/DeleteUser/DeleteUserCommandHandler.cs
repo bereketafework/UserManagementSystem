@@ -1,9 +1,13 @@
 // =============================================================================
 // FILE    : DeleteUserCommandHandler.cs
 // LAYER   : Application -> MultiTenants -> User -> DeleteUser
-// PURPOSE : Soft-deletes a user in the current tenant database.
+// PURPOSE : Removes a person from the CURRENT company only: soft-deletes the
+//           company user and deletes the central membership. The global account
+//           and the person's other companies are untouched.
 // =============================================================================
 using Application.Abstractions.Interfaces;
+using Application.Common;
+using Domain.Central.Account;
 using Domain.Common.Exceptions;
 using Domain.MultiTenants.User;
 using MediatR;
@@ -12,7 +16,10 @@ namespace Application.MultiTenants.User.DeleteUser;
 
 public sealed class DeleteUserCommandHandler(
     IUserRepository userRepository,
-    ITenantUnitOfWork unitOfWork,
+    ITenantMembershipRepository membershipRepository,
+    ITenantContext tenantContext,
+    ICentralUnitOfWork centralUnitOfWork,
+    ITenantUnitOfWork tenantUnitOfWork,
     ICurrentUserAccessor currentUserAccessor) : IRequestHandler<DeleteUserCommand>
 {
     public async Task Handle(DeleteUserCommand request, CancellationToken cancellationToken)
@@ -28,20 +35,24 @@ public sealed class DeleteUserCommandHandler(
         UserEntity user = await userRepository.GetByIdAsync(request.Id, cancellationToken)
             ?? throw new NotFoundException($"User with id '{request.Id}' was not found.");
 
+        await UserRoleRules.EnsureCompanyKeepsAnAdministratorAsync(
+            userRepository, user, remainsActiveAdministrator: false, cancellationToken);
+
         user.MarkAsDeleted(currentUserId);
 
-        await unitOfWork.BeginTransactionAsync(cancellationToken);
-        try
+        await CrossDatabaseTransaction.ExecuteAsync(centralUnitOfWork, tenantUnitOfWork, async () =>
         {
             await userRepository.UpdateAsync(user, cancellationToken);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-            await unitOfWork.CommitAsync(cancellationToken);
-        }
-        catch
-        {
-            await unitOfWork.RollbackAsync(cancellationToken);
-            unitOfWork.DiscardPendingChanges();
-            throw;
-        }
+
+            TenantMembershipEntity? membership = await membershipRepository.GetAsync(
+                user.Id, tenantContext.TenantId, cancellationToken);
+
+            if (membership is not null)
+            {
+                await membershipRepository.DeleteAsync(membership, cancellationToken);
+            }
+        },
+        beforeCommit: null,
+        cancellationToken);
     }
 }

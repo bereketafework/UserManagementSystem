@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, X } from "@lucide/vue";
+import { ArrowLeft, ArrowRight, LoaderCircle, X } from "@lucide/vue";
 import { toTypedSchema } from "@vee-validate/zod";
 import { useForm } from "vee-validate";
 import { computed, nextTick, onMounted, ref } from "vue";
@@ -11,12 +11,12 @@ import CompanyMark from "@/components/shared/CompanyMark.vue";
 import PasswordInput from "@/components/shared/PasswordInput.vue";
 import { Alert, Button, FormField, Input, Tooltip } from "@/components/ui";
 import AuthLayout from "@/layouts/AuthLayout.vue";
-import { getErrorMessage } from "@/lib/api/errors";
+import { ApiError, getErrorMessage } from "@/lib/api/errors";
 import { fromNow } from "@/lib/format";
 import { lazyValidation } from "@/lib/forms";
-import { companyNameField, emailField } from "@/lib/validation";
+import { emailField } from "@/lib/validation";
 import { useBrandingStore } from "@/stores/branding";
-import { useSessionStore } from "@/stores/session";
+import { useSessionStore, type SignInResult } from "@/stores/session";
 import { useWorkspaceStore, type Workspace } from "@/stores/workspaces";
 
 const route = useRoute();
@@ -27,32 +27,23 @@ const branding = useBrandingStore();
 const cachedLogo = (companyName?: string | null) =>
   companyName ? (branding.cachedFor(companyName)?.logo?.dataUrl ?? null) : null;
 
-const step = ref<"workspace" | "credentials">("workspace");
-const workspace = ref<Workspace | null>(null);
+/**
+ * credentials: email + password, optionally for a known workspace
+ * recent:      pick one of the workspaces remembered on this device
+ * select:      the account belongs to several workspaces, so pick one
+ */
+const step = ref<"credentials" | "recent" | "select">("credentials");
+/** Sent as companyName when set; otherwise the server lists the account's workspaces. */
+const target = ref<Workspace | null>(null);
 const signInError = ref("");
+const selecting = ref<string | null>(null);
 const emailInput = ref<InstanceType<typeof Input> | null>(null);
 
 const sessionEnded = computed(
   () => session.endReason === "expired" || session.endReason === "unauthorized",
 );
 
-// Step 1: company name (checked by the server together with the credentials, so
-// sign-in never reveals which company names exist) -------------------------------
-const {
-  defineField: defineWorkspaceField,
-  handleSubmit: handleWorkspaceSubmit,
-  errors: workspaceErrors,
-} = useForm({
-  validationSchema: toTypedSchema(z.object({ company: companyNameField })),
-  initialValues: { company: "" },
-});
-const [company, companyAttrs] = defineWorkspaceField("company", lazyValidation);
-
-const continueWithCompany = handleWorkspaceSubmit((values) => {
-  chooseWorkspace(workspaces.findByName(values.company) ?? { companyName: values.company });
-});
-
-// Step 2: credentials -----------------------------------------------------------
+// Credentials -------------------------------------------------------------------
 const { defineField, handleSubmit, errors, isSubmitting, resetForm } = useForm({
   validationSchema: toTypedSchema(
     z.object({
@@ -62,70 +53,125 @@ const { defineField, handleSubmit, errors, isSubmitting, resetForm } = useForm({
         .min(1, "Password is required."),
     }),
   ),
+  initialValues: { email: "", password: "" },
 });
 const [email, emailAttrs] = defineField("email", lazyValidation);
 const [password, passwordAttrs] = defineField("password", lazyValidation);
 
-function chooseWorkspace(target: Workspace): void {
-  workspace.value = { companyName: target.companyName };
+function chooseWorkspace(next: Workspace | null): void {
+  target.value = next ? { companyName: next.companyName } : null;
   // Show the company's own look if this device has signed in to it before.
-  branding.previewCompany(target.companyName);
-  const remembered = workspaces.findByName(target.companyName);
+  if (next) branding.previewCompany(next.companyName);
+  else branding.clear();
+  const remembered = next ? workspaces.findByName(next.companyName) : undefined;
   const queryEmail = typeof route.query.email === "string" ? route.query.email : "";
-  resetForm({ values: { email: queryEmail || remembered?.lastEmail || "", password: "" } });
+  resetForm({
+    values: { email: queryEmail || remembered?.lastEmail || email.value || "", password: "" },
+  });
   signInError.value = "";
   step.value = "credentials";
   void nextTick(() => emailInput.value?.$el?.focus?.());
 }
 
-function switchWorkspace(): void {
-  branding.clear();
-  step.value = "workspace";
-  signInError.value = "";
+function changeWorkspace(): void {
+  if (workspaces.recent.length) {
+    signInError.value = "";
+    step.value = "recent";
+  } else {
+    chooseWorkspace(null);
+  }
+}
+
+async function finish(result: SignInResult): Promise<void> {
+  if (result.status === "password-setup-required") {
+    toast.info("Choose your password", {
+      description: "You signed in with a one-time password. Set a permanent one to continue.",
+    });
+    await router.push({ name: "set-password" });
+    return;
+  }
+  if (result.status === "workspace-selection-required") {
+    branding.clear();
+    signInError.value = "";
+    step.value = "select";
+    return;
+  }
+  toast.success(`Welcome back, ${result.fullName.split(" ")[0]}`, {
+    description: `Signed in to ${result.companyName}.`,
+  });
+  const redirect = route.query.redirect;
+  const safe =
+    typeof redirect === "string" && redirect.startsWith("/") && !redirect.startsWith("//");
+  await router.replace(safe ? redirect : { name: "dashboard" });
 }
 
 const signIn = handleSubmit(async (values) => {
-  if (!workspace.value) return;
   signInError.value = "";
   try {
-    const result = await session.signIn(workspace.value, values.email, values.password);
-    if (result.status === "password-setup-required") {
-      toast.info("Choose your password", {
-        description: "You signed in with a one-time password. Set a permanent one to continue.",
-      });
-      await router.push({ name: "set-password" });
-      return;
-    }
-    toast.success(`Welcome back, ${result.fullName.split(" ")[0]}`);
-    const redirect = route.query.redirect;
-    const safe =
-      typeof redirect === "string" && redirect.startsWith("/") && !redirect.startsWith("//");
-    await router.replace(safe ? redirect : { name: "dashboard" });
+    await finish(await session.signIn(values.email, values.password, target.value?.companyName));
   } catch (error) {
     signInError.value = getErrorMessage(error, "Sign-in failed. Please try again.");
   }
 });
 
 function useOneTimePassword(): void {
-  if (!workspace.value) return;
   session.pendingSetup = {
-    workspace: workspace.value,
     email: email.value ?? "",
     oneTimePassword: "",
+    companyName: target.value?.companyName ?? null,
   };
   void router.push({ name: "set-password" });
 }
 
-// A shared sign-in link (?company=Acme) opens that workspace directly; otherwise
-// returning users land straight on the credentials step for their last workspace.
+// Workspace selection (after the password check) ----------------------------------
+// Workspaces used on this device first, most recent first.
+const choices = computed(() =>
+  (session.pendingSelection?.workspaces ?? [])
+    .map((ws) => ({
+      companyName: ws.companyName,
+      lastUsedAt: workspaces.findByName(ws.companyName)?.lastUsedAt ?? null,
+    }))
+    .sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0)),
+);
+
+async function pick(companyName: string): Promise<void> {
+  if (selecting.value) return;
+  selecting.value = companyName;
+  signInError.value = "";
+  try {
+    await finish(await session.selectWorkspace(companyName));
+  } catch (error) {
+    signInError.value = getErrorMessage(error, "Couldn't open that workspace.");
+    // The selection token expired: start again from the password.
+    if (error instanceof ApiError && error.status === 401) {
+      resetForm({ values: { email: email.value ?? "", password: "" } });
+      step.value = "credentials";
+    }
+  } finally {
+    selecting.value = null;
+  }
+}
+
+function useAnotherAccount(): void {
+  session.cancelWorkspaceSelection();
+  chooseWorkspace(null);
+}
+
+// Back from set-password with a pending choice, a shared sign-in link (?company=Acme),
+// or a returning user: go straight to the workspace they used last.
 onMounted(() => {
+  if (session.isSelectionPending()) {
+    resetForm({ values: { email: session.pendingSelection?.email ?? "", password: "" } });
+    branding.clear();
+    step.value = "select";
+    return;
+  }
   const linked = typeof route.query.company === "string" ? route.query.company.trim() : "";
   if (linked) {
     chooseWorkspace(workspaces.findByName(linked) ?? { companyName: linked });
     return;
   }
-  const last = workspaces.recent[0];
-  if (last) chooseWorkspace(last);
+  chooseWorkspace(workspaces.recent[0] ?? null);
 });
 </script>
 
@@ -145,18 +191,16 @@ onMounted(() => {
       leave-active-class="transition duration-150 ease-in"
       leave-to-class="-translate-x-3 opacity-0"
     >
-      <!-- Step 1: workspace -->
-      <section v-if="step === 'workspace'" key="workspace" class="grid gap-7">
+      <!-- Recent workspaces on this device -->
+      <section v-if="step === 'recent'" key="recent" class="grid gap-7">
         <div class="grid gap-2">
-          <h1 class="text-2xl font-semibold tracking-tight">Sign in to your workspace</h1>
-          <p class="text-sm text-muted-foreground">Enter your company's name to continue.</p>
+          <h1 class="text-2xl font-semibold tracking-tight">Choose a workspace</h1>
+          <p class="text-sm text-muted-foreground">
+            Pick a workspace you've used on this device, or sign in and choose from all of yours.
+          </p>
         </div>
 
-        <Alert v-if="sessionEnded" variant="warning"
-          >Your session expired. Please sign in again.</Alert
-        >
-
-        <div v-if="workspaces.recent.length" class="grid gap-2.5">
+        <div class="grid gap-2.5">
           <p class="text-xs font-medium tracking-wider text-muted-foreground uppercase">
             Recent workspaces
           </p>
@@ -194,60 +238,104 @@ onMounted(() => {
               </Tooltip>
             </li>
           </ul>
-          <div class="relative mt-3 flex items-center gap-3 text-xs text-muted-foreground">
-            <span class="h-px flex-1 bg-border" />
-            or find another workspace
-            <span class="h-px flex-1 bg-border" />
-          </div>
         </div>
 
-        <form class="grid gap-4" novalidate @submit="continueWithCompany">
-          <FormField
-            v-slot="{ id, invalid, describedBy }"
-            label="Company name"
-            :error="workspaceErrors.company"
-            hint="The name your company registered with."
-          >
-            <Input
-              :id="id"
-              v-model="company"
-              v-bind="companyAttrs"
-              :invalid="invalid"
-              :aria-describedby="describedBy"
-              autocomplete="organization"
-              placeholder="Acme Inc."
-            />
-          </FormField>
-          <Button type="submit" size="lg" class="w-full"> Continue <ArrowRight /> </Button>
-        </form>
+        <Button variant="outline" size="lg" class="w-full" @click="chooseWorkspace(null)">
+          Sign in to another workspace
+        </Button>
       </section>
 
-      <!-- Step 2: credentials -->
+      <!-- Several workspaces: pick one -->
+      <section v-else-if="step === 'select'" key="select" class="grid gap-7">
+        <div class="grid gap-2">
+          <h1 class="text-2xl font-semibold tracking-tight">Choose a workspace</h1>
+          <p class="text-sm text-muted-foreground">
+            <span class="font-medium text-foreground">{{ session.pendingSelection?.email }}</span>
+            belongs to several workspaces. Pick one to continue; you can switch at any time.
+          </p>
+        </div>
+
+        <Alert v-if="signInError" variant="destructive">{{ signInError }}</Alert>
+
+        <ul class="grid gap-2" :aria-busy="!!selecting">
+          <li v-for="ws in choices" :key="ws.companyName">
+            <button
+              type="button"
+              class="flex w-full cursor-pointer items-center gap-3 rounded-xl border bg-card p-3 text-left shadow-xs transition-[border-color,box-shadow,opacity] outline-none hover:border-ring/50 hover:shadow-sm focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="!!selecting"
+              @click="pick(ws.companyName)"
+            >
+              <CompanyMark
+                :name="ws.companyName"
+                :logo-url="cachedLogo(ws.companyName)"
+                size="lg"
+              />
+              <span class="grid min-w-0 flex-1">
+                <span class="truncate text-sm font-medium">{{ ws.companyName }}</span>
+                <span v-if="ws.lastUsedAt" class="truncate text-xs text-muted-foreground">
+                  Used {{ fromNow(new Date(ws.lastUsedAt).toISOString()) }}
+                </span>
+              </span>
+              <LoaderCircle
+                v-if="selecting === ws.companyName"
+                class="size-4 animate-spin text-muted-foreground"
+              />
+              <ArrowRight v-else class="size-4 text-muted-foreground" />
+            </button>
+          </li>
+        </ul>
+
+        <Button variant="ghost" class="justify-self-center" @click="useAnotherAccount">
+          <ArrowLeft /> Use a different account
+        </Button>
+      </section>
+
+      <!-- Credentials -->
       <section v-else key="credentials" class="grid gap-7">
-        <div class="flex items-center gap-3 rounded-xl border bg-muted/40 p-2.5 pr-3">
+        <div v-if="target" class="flex items-center gap-3 rounded-xl border bg-muted/40 p-2.5 pr-3">
           <CompanyMark
-            :name="branding.brandName ?? workspace?.companyName"
-            :logo-url="cachedLogo(workspace?.companyName)"
+            :name="branding.brandName ?? target.companyName"
+            :logo-url="cachedLogo(target.companyName)"
             size="lg"
           />
           <div class="grid min-w-0 flex-1 leading-tight">
             <span class="text-xs text-muted-foreground">Signing in to</span>
             <span class="truncate text-sm font-semibold">
-              {{ branding.brandName ?? workspace?.companyName }}
+              {{ branding.brandName ?? target.companyName }}
             </span>
           </div>
-          <Button variant="ghost" size="sm" @click="switchWorkspace">Switch</Button>
+          <Button variant="ghost" size="sm" @click="changeWorkspace">Switch</Button>
         </div>
 
         <div class="grid gap-2">
-          <h1 class="text-2xl font-semibold tracking-tight">Welcome back</h1>
-          <p class="text-sm text-muted-foreground">Sign in with your work email and password.</p>
+          <h1 class="text-2xl font-semibold tracking-tight">
+            {{ target ? "Welcome back" : "Sign in" }}
+          </h1>
+          <p class="text-sm text-muted-foreground">
+            {{
+              target
+                ? "Sign in with your work email and password."
+                : "Use your work email and password. If you belong to several workspaces, you'll choose one next."
+            }}
+          </p>
         </div>
 
         <Alert v-if="sessionEnded && !signInError" variant="warning">
           Your session expired. Please sign in again.
         </Alert>
-        <Alert v-if="signInError" variant="destructive">{{ signInError }}</Alert>
+        <Alert v-if="signInError" variant="destructive">
+          {{ signInError }}
+          <template v-if="target">
+            <br />
+            <button
+              type="button"
+              class="cursor-pointer font-medium text-foreground underline-offset-4 hover:underline"
+              @click="chooseWorkspace(null)"
+            >
+              Not in {{ target.companyName }} any more? Sign in without choosing a workspace.
+            </button>
+          </template>
+        </Alert>
 
         <form class="grid gap-4" novalidate @submit="signIn">
           <FormField v-slot="{ id, invalid, describedBy }" label="Email" :error="errors.email">
@@ -289,6 +377,15 @@ onMounted(() => {
             >Sign in</Button
           >
         </form>
+
+        <button
+          v-if="!target && workspaces.recent.length"
+          type="button"
+          class="-mt-3 cursor-pointer justify-self-center text-sm font-medium text-primary hover:underline"
+          @click="step = 'recent'"
+        >
+          Choose a recent workspace
+        </button>
 
         <p class="text-center text-xs leading-relaxed text-muted-foreground">
           Invited by your admin? Sign in with the one-time password from your email. We'll ask you

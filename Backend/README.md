@@ -45,11 +45,14 @@ A multi-tenant user management microservice built on Clean Architecture, databas
    dotnet run --project src/WebAPI --launch-profile WebAPI-Dev
    ```
    Open Swagger at **https://localhost:9501/user-management-service/swagger**.
-5. Onboarding flow (also in `src/WebAPI/WebAPI.http`):
-   * **Register a company:** `POST /user-management-service/central/public/api/v1/tenants/register` with `{ "companyName": "Acme Trading", "companyEmail": "admin@acmetrading.com" }` → `201 { companyName, adminEmail, message }`; the admin's OTP arrives by email.
-   * **Change OTP password:** `POST /user-management-service/tenant/public/api/v1/auth/change-password` with `{ "companyName": "Acme Trading", "email": "...", "currentPassword": "<otp>", "newPassword": "<strong-password>" }`.
-   * **Login:** `POST /user-management-service/tenant/public/api/v1/auth/login` with `{ "companyName": "Acme Trading", "email": "...", "password": "..." }` to receive a Bearer JWT (the company's tenant id travels only inside the signed token).
-   * **Manage company users** (`Authorization: Bearer <token>`): `GET|POST /user-management-service/tenant/protected/api/v1/users`, `GET .../users/me`, `GET|PATCH|DELETE .../users/{id}`, `POST .../users/{id}/resend-otp`. Creating, updating, deleting and resending an OTP require a company admin (`tenant_admin`).
+5. Onboarding flow (also in `src/WebAPI/WebAPI.http`). One email = one global account that can belong to
+   several companies, with different roles in each; a company only gets the permissions of the products
+   (ERP / LMS / EMR) it subscribes to. Design and full contract: [docs/multi-tenant-access.md](docs/multi-tenant-access.md).
+   * **Register a company:** `POST /user-management-service/central/public/api/v1/tenants/register` with `{ "companyName": "Acme Trading", "companyEmail": "admin@acmetrading.com", "products": ["erp", "lms"] }` → `201 { companyName, adminEmail, products, message }`. A new email receives a one-time password; an email that already has an account is told to sign in with its existing password (the same person registering another company).
+   * **Choose a password:** `POST /user-management-service/tenant/public/api/v1/auth/change-password` with `{ "email": "...", "currentPassword": "<otp>", "newPassword": "<strong-password>" }`.
+   * **Login:** `POST /user-management-service/tenant/public/api/v1/auth/login` with `{ "email": "...", "password": "...", "companyName": "Acme Trading" }` (`companyName` optional). With one company (or a company name) you get an access token; with several you get `requiresWorkspaceSelection: true` and pick one with `POST /tenant/protected/api/v1/account/workspaces/select { "companyName": "..." }` - the same call switches companies later without the password.
+   * **Company endpoints** (`Authorization: Bearer <token>`): `/users`, `/roles`, `/access/me`, `/access/permissions`, `/company/branding` under `/user-management-service/tenant/protected/api/v1`. They are authorized by permission (`platform.users.manage`, `platform.roles.manage`, ...) evaluated live from the caller's roles in that company and the company's subscriptions.
+   * **Subscriptions (platform operator):** `GET|PUT|DELETE /user-management-service/central/internal/api/v1/tenants/{tenantId}/subscriptions/{product}` with header `X-Api-Key: <PlatformOperator:ApiKey>` (disabled while the key is empty or `CHANGE_ME`).
 
 ## Daily Commands
 

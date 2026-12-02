@@ -1,7 +1,7 @@
 // =============================================================================
 // FILE    : RegisterUserCommandValidator.cs
 // LAYER   : Application -> MultiTenants -> User -> RegisterUser
-// PURPOSE : Validates inputs for registering a company user.
+// PURPOSE : Validates inputs for inviting a person to the company.
 // =============================================================================
 using Domain.MultiTenants.User;
 using FluentValidation;
@@ -23,7 +23,7 @@ public sealed class RegisterUserCommandValidator : AbstractValidator<RegisterUse
             .MaximumLength(UserEntity.FullNameMaxLength)
             .WithMessage($"Full name cannot exceed {UserEntity.FullNameMaxLength} characters.");
 
-        RuleFor(x => x.Role)
-            .IsInEnum().WithMessage("A valid user role (Admin or Member) is required.");
+        RuleForEach(x => x.RoleIds)
+            .NotEmpty().WithMessage("Role ids cannot be empty.");
     }
 }

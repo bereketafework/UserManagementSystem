@@ -1,11 +1,11 @@
 // =============================================================================
 // FILE    : AuthController.cs
 // LAYER   : WebAPI -> MultiTenants -> Controllers
-// PURPOSE : Public sign-in endpoints:
-//             POST .../auth/login            { companyName, email, password }
-//             POST .../auth/change-password  { companyName, email, currentPassword, newPassword }
-//           The company name selects the tenant (resolved in the handlers), so
-//           TenantContextMiddleware is skipped here.
+// PURPOSE : Public sign-in endpoints for the global account:
+//             POST .../auth/login            { email, password, companyName? }
+//             POST .../auth/change-password  { email, currentPassword, newPassword }
+//           The company is chosen in the handler (or later through
+//           /account/workspaces/select), so TenantContextMiddleware is skipped.
 // =============================================================================
 using Application.MultiTenants.Auth.ChangePassword;
 using Application.MultiTenants.Auth.Login;
@@ -36,7 +36,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
         ArgumentNullException.ThrowIfNull(request);
 
         LoginResponseDto result = await mediator.Send(
-            new LoginCommand(request.CompanyName, request.Email, request.Password),
+            new LoginCommand(request.Email, request.Password, request.CompanyName),
             cancellationToken);
 
         return Ok(result);
@@ -54,7 +54,7 @@ public sealed class AuthController(IMediator mediator) : ControllerBase
         ArgumentNullException.ThrowIfNull(request);
 
         ChangePasswordResponseDto result = await mediator.Send(
-            new ChangePasswordCommand(request.CompanyName, request.Email, request.CurrentPassword, request.NewPassword),
+            new ChangePasswordCommand(request.Email, request.CurrentPassword, request.NewPassword),
             cancellationToken);
 
         return Ok(result);

@@ -62,19 +62,22 @@ import {
   TableRow,
   Tooltip,
 } from "@/components/ui";
-import RoleBadge from "@/components/users/RoleBadge.vue";
+import RoleBadges from "@/components/users/RoleBadges.vue";
 import StatusBadge from "@/components/users/StatusBadge.vue";
+import { useRolesQuery } from "@/composables/useRoles";
 import { useUserExport } from "@/composables/useUserExport";
 import { useUsersQuery } from "@/composables/useUsers";
 import { getErrorMessage } from "@/lib/api/errors";
 import { formatDate, formatDateTime, fromNow } from "@/lib/format";
+import { PERMISSIONS } from "@/lib/permissions";
 import { cn, compact, pluralize } from "@/lib/utils";
 import { useSessionStore } from "@/stores/session";
 import { useUiStore } from "@/stores/ui";
 import { useUserActionsStore } from "@/stores/userActions";
-import type { ListUsersParams, UserDto, UserRole } from "@/types/api";
+import type { ListUsersParams, UserDto } from "@/types/api";
 
-type RoleFilter = "all" | UserRole;
+/** "all" or a role id. */
+type RoleFilter = string;
 type StatusFilter = "all" | "active" | "inactive";
 
 const route = useRoute();
@@ -85,15 +88,18 @@ const actions = useUserActionsStore();
 const { exporting, exportCsv } = useUserExport();
 const { copy } = useClipboard({ legacy: true });
 
+const canManage = computed(() => session.can(PERMISSIONS.usersManage));
+// The role filter lists the company's roles, which needs permission to read roles.
+const canFilterByRole = computed(() => session.can(PERMISSIONS.rolesRead));
+const { data: roles } = useRolesQuery(canFilterByRole);
+
 // Filters live in the URL so a filtered view can be bookmarked or shared.
 const q = (key: string) =>
   typeof route.query[key] === "string" ? (route.query[key] as string) : "";
 const PAGE_SIZES = [10, 25, 50, 100] as const;
 
 const search = ref(q("q"));
-const role = ref<RoleFilter>(
-  ["Admin", "Member"].includes(q("role")) ? (q("role") as UserRole) : "all",
-);
+const role = ref<RoleFilter>(q("role") || "all");
 const status = ref<StatusFilter>(
   ["active", "inactive"].includes(q("status")) ? (q("status") as StatusFilter) : "all",
 );
@@ -104,7 +110,7 @@ const debouncedSearch = refDebounced(search, 300);
 
 const filters = computed<Omit<ListUsersParams, "pageNumber" | "pageSize">>(() => ({
   search: debouncedSearch.value.trim() || null,
-  role: role.value === "all" ? null : role.value,
+  roleId: role.value === "all" ? null : role.value,
   isActive: status.value === "all" ? null : status.value === "active",
 }));
 const params = computed<ListUsersParams>(() => ({
@@ -154,7 +160,7 @@ watch(data, (result) => {
 const columnHelper = createColumnHelper<UserDto>();
 const columns = [
   columnHelper.accessor("fullName", { id: "user", header: "User", enableHiding: false }),
-  columnHelper.accessor("role", { id: "role", header: "Role" }),
+  columnHelper.accessor("roles", { id: "roles", header: "Roles" }),
   columnHelper.accessor("isActive", { id: "status", header: "Status" }),
   columnHelper.accessor("lastLoginAt", { id: "lastLoginAt", header: "Last active" }),
   columnHelper.accessor("createdAt", { id: "createdAt", header: "Added" }),
@@ -227,7 +233,7 @@ function onExport(): void {
         >
           <Download v-if="!exporting" /> Export
         </Button>
-        <Button v-if="session.isAdmin" @click="actions.invite()"><UserPlus /> Invite user</Button>
+        <Button v-if="canManage" @click="actions.invite()"><UserPlus /> Invite user</Button>
       </template>
     </PageHeader>
 
@@ -256,14 +262,15 @@ function onExport(): void {
         </div>
 
         <div class="flex flex-1 flex-wrap items-center gap-2">
-          <Select v-model="role">
-            <SelectTrigger class="w-[140px]" aria-label="Filter by role"
-              ><SelectValue
+          <Select v-if="canFilterByRole" v-model="role">
+            <SelectTrigger class="w-[160px]" aria-label="Filter by role"
+              ><SelectValue placeholder="All roles"
             /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All roles</SelectItem>
-              <SelectItem value="Admin">Admins</SelectItem>
-              <SelectItem value="Member">Members</SelectItem>
+              <SelectItem v-for="option in roles" :key="option.id" :value="option.id">{{
+                option.name
+              }}</SelectItem>
             </SelectContent>
           </Select>
           <Select v-model="status">
@@ -379,7 +386,7 @@ function onExport(): void {
                 title="No users yet"
                 description="Invite your teammates to give them access to the workspace."
               >
-                <Button v-if="session.isAdmin" size="sm" @click="actions.invite()"
+                <Button v-if="canManage" size="sm" @click="actions.invite()"
                   ><UserPlus /> Invite user</Button
                 >
               </EmptyState>
@@ -422,7 +429,11 @@ function onExport(): void {
                 </div>
               </template>
 
-              <RoleBadge v-else-if="cell.column.id === 'role'" :role="row.original.role" />
+              <RoleBadges
+                v-else-if="cell.column.id === 'roles'"
+                :roles="row.original.roles"
+                :max="2"
+              />
               <StatusBadge v-else-if="cell.column.id === 'status'" :user="row.original" />
 
               <Tooltip
@@ -464,7 +475,7 @@ function onExport(): void {
                     <DropdownMenuItem @select="copyEmail(row.original)"
                       ><Copy /> Copy email</DropdownMenuItem
                     >
-                    <template v-if="session.isAdmin">
+                    <template v-if="canManage">
                       <DropdownMenuSeparator />
                       <DropdownMenuItem @select="actions.edit(row.original)"
                         ><Pencil /> Edit user</DropdownMenuItem
@@ -493,7 +504,7 @@ function onExport(): void {
                           variant="destructive"
                           @select="actions.request('delete', row.original)"
                         >
-                          <Trash2 /> Delete user
+                          <Trash2 /> Remove from workspace
                         </DropdownMenuItem>
                       </template>
                     </template>

@@ -1,11 +1,20 @@
 <script setup lang="ts">
-import { LayoutDashboard, PanelLeft, Palette, Settings, UserPlus, Users } from "@lucide/vue";
-import { computed } from "vue";
+import {
+  LayoutDashboard,
+  PanelLeft,
+  Palette,
+  Settings,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from "@lucide/vue";
+import { computed, type Component } from "vue";
 import { useRoute } from "vue-router";
 
 import CompanyMark from "@/components/shared/CompanyMark.vue";
 import { Tooltip } from "@/components/ui";
 import { useUserStatsQuery } from "@/composables/useUsers";
+import { PERMISSIONS, type PlatformPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { useBrandingStore } from "@/stores/branding";
 import { useSessionStore } from "@/stores/session";
@@ -25,12 +34,32 @@ const { data: stats } = useUserStatsQuery();
 
 const collapsed = computed(() => !props.mobile && ui.sidebarCollapsed);
 
-const nav = computed(() => [
-  { name: "dashboard", label: "Overview", icon: LayoutDashboard },
-  { name: "users", label: "Users", icon: Users, count: stats.value?.total },
-  ...(session.isAdmin ? [{ name: "company", label: "Branding", icon: Palette }] : []),
-  { name: "settings", label: "Settings", icon: Settings },
-]);
+interface NavItem {
+  name: string;
+  label: string;
+  icon: Component;
+  permission?: PlatformPermission;
+  count?: number;
+}
+
+// Only pages the person may open in this workspace.
+const nav = computed(() => {
+  const items: NavItem[] = [
+    { name: "dashboard", label: "Overview", icon: LayoutDashboard },
+    {
+      name: "users",
+      label: "Users",
+      icon: Users,
+      permission: PERMISSIONS.usersRead,
+      count: stats.value?.total,
+    },
+    { name: "roles", label: "Roles", icon: ShieldCheck, permission: PERMISSIONS.rolesRead },
+    { name: "company", label: "Branding", icon: Palette, permission: PERMISSIONS.brandingManage },
+    { name: "settings", label: "Settings", icon: Settings },
+  ];
+  return items.filter((item) => !item.permission || session.can(item.permission));
+});
+const canInvite = computed(() => session.can(PERMISSIONS.usersManage));
 
 const brandName = computed(() => branding.brandName ?? session.workspace?.companyName ?? "");
 const subtitle = computed(() => branding.active?.tagline?.trim() || "User Management");
@@ -123,7 +152,7 @@ function navigate(): void {
         </li>
       </ul>
 
-      <template v-if="session.isAdmin">
+      <template v-if="canInvite">
         <p
           v-if="!collapsed"
           class="mt-6 mb-2 px-2 text-[11px] font-medium tracking-wider text-muted-foreground uppercase"

@@ -47,9 +47,9 @@ const copy = computed(() => {
   switch (shown.value?.kind) {
     case "delete":
       return {
-        title: `Delete ${user?.fullName}?`,
-        description: `They lose access to ${company.value} immediately. This can't be undone.`,
-        confirm: "Delete user",
+        title: `Remove ${user?.fullName} from ${company.value}?`,
+        description: `They lose access to ${company.value} immediately. Their account and any other workspaces they belong to are not affected.`,
+        confirm: "Remove",
         tone: "destructive" as const,
       };
     case "deactivate":
@@ -84,7 +84,9 @@ async function run(): Promise<void> {
     if (kind === "delete") {
       await deleteUser.mutateAsync(user.id);
       if (ui.activeUserId === user.id) ui.closeUser();
-      toast.success("User deleted", { description: `${user.fullName} no longer has access.` });
+      toast.success("User removed", {
+        description: `${user.fullName} no longer has access to ${company.value}.`,
+      });
     } else if (kind === "resend") {
       await resendInvite.mutateAsync(user.id);
       toast.success("Invitation re-sent", {

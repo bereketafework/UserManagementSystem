@@ -1,9 +1,10 @@
 // =============================================================================
 // FILE    : UpdateUserCommand.cs
 // LAYER   : Application -> MultiTenants -> User -> UpdateUser
-// PURPOSE : PATCH-style update of a company user (fullName, role, isActive).
+// PURPOSE : Partially updates a company user: display name, active flag and/or
+//           the full set of roles (RoleIds replaces the current roles).
+//           Only affects the current company.
 // =============================================================================
-using Domain.MultiTenants.User;
 using MediatR;
 
 namespace Application.MultiTenants.User.UpdateUser;
@@ -11,5 +12,5 @@ namespace Application.MultiTenants.User.UpdateUser;
 public sealed record UpdateUserCommand(
     Guid Id,
     string? FullName,
-    UserRole? Role,
-    bool? IsActive) : IRequest<UserDto>;
+    bool? IsActive,
+    IReadOnlyList<Guid>? RoleIds) : IRequest<UserDto>;

@@ -11,6 +11,7 @@ import {
   Search,
   SearchX,
   Settings,
+  ShieldCheck,
   UserPlus,
   Users,
 } from "@lucide/vue";
@@ -31,6 +32,7 @@ import { useSessionActions } from "@/composables/useSessionActions";
 import { useTheme } from "@/composables/useTheme";
 import { userKeys } from "@/composables/useUsers";
 import { usersApi } from "@/lib/api/services";
+import { PERMISSIONS, type PlatformPermission } from "@/lib/permissions";
 import { useSessionStore } from "@/stores/session";
 import { useUiStore } from "@/stores/ui";
 import { useUserActionsStore } from "@/stores/userActions";
@@ -44,6 +46,8 @@ interface PaletteItem {
   keywords?: string;
   icon?: Component;
   user?: UserDto;
+  /** Shown only with this permission in the current workspace. */
+  permission?: PlatformPermission;
   run: () => unknown;
 }
 
@@ -62,7 +66,8 @@ const term = refDebounced(
 const active = ref(0);
 const inputRef = ref<HTMLInputElement | null>(null);
 
-// People search (shares the users list cache).
+// People search (shares the users list cache); needs permission to read users.
+const canSearchPeople = computed(() => session.can(PERMISSIONS.usersRead));
 const searchParams = computed<ListUsersParams>(() => ({
   pageNumber: 1,
   pageSize: 6,
@@ -71,89 +76,101 @@ const searchParams = computed<ListUsersParams>(() => ({
 const people = useQuery({
   queryKey: computed(() => userKeys.list(searchParams.value)),
   queryFn: () => usersApi.list(searchParams.value),
-  enabled: computed(() => ui.commandOpen && term.value.length >= 2),
+  enabled: computed(() => ui.commandOpen && canSearchPeople.value && term.value.length >= 2),
   placeholderData: keepPreviousData,
   staleTime: 15_000,
 });
 
-const commands = computed<PaletteItem[]>(() => [
-  {
-    key: "nav-overview",
-    group: "Navigate",
-    label: "Overview",
-    keywords: "dashboard home stats",
-    icon: LayoutDashboard,
-    run: () => router.push({ name: "dashboard" }),
-  },
-  {
-    key: "nav-users",
-    group: "Navigate",
-    label: "Users",
-    keywords: "team members people directory",
-    icon: Users,
-    run: () => router.push({ name: "users" }),
-  },
-  {
-    key: "nav-settings",
-    group: "Navigate",
-    label: "Account settings",
-    keywords: "profile me",
-    icon: Settings,
-    run: () => router.push({ name: "settings", params: { tab: "profile" } }),
-  },
-  {
-    key: "nav-security",
-    group: "Navigate",
-    label: "Change password",
-    keywords: "security password",
-    icon: KeyRound,
-    run: () => router.push({ name: "settings", params: { tab: "security" } }),
-  },
-  ...(session.isAdmin
-    ? [
-        {
-          key: "act-invite",
-          group: "Actions" as const,
-          label: "Invite a user",
-          keywords: "add new create member",
-          icon: UserPlus,
-          run: () => actions.invite(),
-        },
-        {
-          key: "act-branding",
-          group: "Actions" as const,
-          label: "Customize company branding",
-          keywords: "logo theme colour color brand company appearance",
-          icon: Palette,
-          run: () => router.push({ name: "company" }),
-        },
-      ]
-    : []),
-  {
-    key: "act-theme",
-    group: "Actions",
-    label: "Toggle dark mode",
-    keywords: "theme light appearance",
-    icon: Moon,
-    run: toggleTheme,
-  },
-  {
-    key: "act-link",
-    group: "Actions",
-    label: "Copy sign-in link",
-    keywords: "share url workspace",
-    icon: Link2,
-    run: copySignInLink,
-  },
-  {
-    key: "act-signout",
-    group: "Actions",
-    label: "Sign out",
-    keywords: "log out logout exit",
-    icon: LogOut,
-    run: signOut,
-  },
-]);
+// Only pages and actions the person may use in this workspace.
+const commands = computed(() => {
+  const items: PaletteItem[] = [
+    {
+      key: "nav-overview",
+      group: "Navigate",
+      label: "Overview",
+      keywords: "dashboard home stats",
+      icon: LayoutDashboard,
+      run: () => router.push({ name: "dashboard" }),
+    },
+    {
+      key: "nav-users",
+      group: "Navigate",
+      label: "Users",
+      keywords: "team members people directory",
+      icon: Users,
+      permission: PERMISSIONS.usersRead,
+      run: () => router.push({ name: "users" }),
+    },
+    {
+      key: "nav-roles",
+      group: "Navigate",
+      label: "Roles",
+      keywords: "permissions access administrator member",
+      icon: ShieldCheck,
+      permission: PERMISSIONS.rolesRead,
+      run: () => router.push({ name: "roles" }),
+    },
+    {
+      key: "nav-settings",
+      group: "Navigate",
+      label: "Account settings",
+      keywords: "profile me",
+      icon: Settings,
+      run: () => router.push({ name: "settings", params: { tab: "profile" } }),
+    },
+    {
+      key: "nav-security",
+      group: "Navigate",
+      label: "Change password",
+      keywords: "security password",
+      icon: KeyRound,
+      run: () => router.push({ name: "settings", params: { tab: "security" } }),
+    },
+    {
+      key: "act-invite",
+      group: "Actions",
+      label: "Invite a user",
+      keywords: "add new create member",
+      icon: UserPlus,
+      permission: PERMISSIONS.usersManage,
+      run: () => actions.invite(),
+    },
+    {
+      key: "act-branding",
+      group: "Actions",
+      label: "Customize company branding",
+      keywords: "logo theme colour color brand company appearance",
+      icon: Palette,
+      permission: PERMISSIONS.brandingManage,
+      run: () => router.push({ name: "company" }),
+    },
+    {
+      key: "act-theme",
+      group: "Actions",
+      label: "Toggle dark mode",
+      keywords: "theme light appearance",
+      icon: Moon,
+      run: toggleTheme,
+    },
+    {
+      key: "act-link",
+      group: "Actions",
+      label: "Copy sign-in link",
+      keywords: "share url workspace",
+      icon: Link2,
+      run: copySignInLink,
+    },
+    {
+      key: "act-signout",
+      group: "Actions",
+      label: "Sign out",
+      keywords: "log out logout exit",
+      icon: LogOut,
+      run: signOut,
+    },
+  ];
+  return items.filter((item) => !item.permission || session.can(item.permission));
+});
 
 const items = computed<PaletteItem[]>(() => {
   const q = query.value.trim().toLowerCase();
@@ -161,7 +178,7 @@ const items = computed<PaletteItem[]>(() => {
     ? commands.value.filter((c) => `${c.label} ${c.keywords ?? ""}`.toLowerCase().includes(q))
     : commands.value;
   const matchingPeople =
-    term.value.length >= 2
+    canSearchPeople.value && term.value.length >= 2
       ? (people.data.value?.items ?? []).map<PaletteItem>((user) => ({
           key: `user-${user.id}`,
           group: "People",

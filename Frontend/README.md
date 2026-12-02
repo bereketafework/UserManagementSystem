@@ -17,13 +17,19 @@ Vue 3 + TypeScript single-page app for the User Management Service (`../Backend`
 
 The frontend never sends, receives or stores a tenant ID:
 
-- **Sign in with the company name.** `POST tenant/public/api/v1/auth/login`
-  takes `{ companyName, email, password }`; the backend finds the company and
-  puts the tenant inside the signed access token. Every later call is scoped by
-  that token alone. A wrong company name fails exactly like a wrong password,
-  so the sign-in page cannot be used to discover company names.
-- Recently used companies are remembered on the device by name, so returning
-  users go straight to email + password.
+- **One account, several workspaces.** An email has one global account (one
+  password) and can belong to several companies. `POST tenant/public/api/v1/auth/login`
+  takes `{ email, password, companyName? }`. With a company name (or when the
+  account has a single workspace) it returns an access token for it; otherwise it
+  returns a short-lived workspace-selection token (kept in memory only) and the
+  sign-in page asks which workspace to open
+  (`POST …/account/workspaces/select`). A company name the account can't use
+  fails exactly like a wrong password.
+- **Switch workspace without a password** from the account menu (shown when the
+  account belongs to more than one company). The query cache is cleared and the
+  signed-in UI re-mounts for the new company.
+- Recently used workspaces are remembered on the device by name; the last one is
+  preselected (and sent as `companyName`) on the next sign-in.
 - **Shareable sign-in links** use the company name (`/login?company=Acme%20Corp`).
 - **User details open in a side sheet** keyed by ID in memory, so user IDs are
   never in the URL. Filters, page and page size _are_ in the URL
@@ -31,11 +37,11 @@ The frontend never sends, receives or stores a tenant ID:
 
 ## Company branding
 
-Company admins open **Branding** (`/company`) to set the logo, display name,
-tagline, welcome message, brand colour (presets or any hex), sidebar style,
-corner radius, font, density, default light/dark mode and support links. A live
-preview (light and dark) updates while editing; nothing changes for others until
-**Save**.
+People with `platform.branding.manage` open **Branding** (`/company`) to set the
+logo, display name, tagline, welcome message, brand colour (presets or any hex),
+sidebar style, corner radius, font, density, default light/dark mode and support
+links. A live preview (light and dark) updates while editing; nothing changes for
+others until **Save**.
 
 - `src/lib/theme/branding.ts` turns the settings into CSS tokens. The brand
   colour is converted to OKLCH and nudged where needed so text and icons keep
@@ -48,27 +54,44 @@ preview (light and dark) updates while editing; nothing changes for others until
 - People keep control: Settings → Appearance offers "Company default" (the
   admin's choice) or their own light / dark / system preference.
 
+## Roles, permissions and products
+
+Authorization is permission-based (`platform.users.read`, `platform.users.manage`,
+`platform.roles.read`, `platform.roles.manage`, `platform.branding.manage`, plus
+product permissions such as `erp.finance.read`). `session.can(permission)` and
+`session.canAccessProduct(code)` read the access token's `permissions` / `products`
+claims and are refreshed from `GET …/access/me` after sign-in, after a workspace switch
+and on reload. Routes declare `meta.requiresPermission`; the sidebar, command palette
+and actions only show what the person may use. The overview shows ERP / LMS / EMR as
+accessible, "No access" (subscribed, but not in the person's roles) or "Not subscribed".
+
 ## API used
 
 | Call                  | Endpoint                                                                                                                             |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Products catalog      | `GET central/public/api/v1/products`                                                                                                 |
 | Register company      | `POST central/public/api/v1/tenants/register`                                                                                        |
 | Sign in               | `POST tenant/public/api/v1/auth/login`                                                                                               |
+| Workspaces            | `GET tenant/protected/api/v1/account/workspaces`; `POST …/account/workspaces/select` (pick or switch)                                |
+| Access                | `GET tenant/protected/api/v1/access/me`; `GET …/access/permissions`                                                                  |
+| Roles                 | `GET`, `POST tenant/protected/api/v1/roles`; `GET`, `PUT`, `DELETE …/roles/{id}`                                                     |
 | Set / change password | `POST tenant/public/api/v1/auth/change-password`                                                                                     |
 | Users                 | `GET`, `POST tenant/protected/api/v1/users`; `GET …/users/me`; `GET`, `PATCH`, `DELETE …/users/{id}`; `POST …/users/{id}/resend-otp` |
 | Branding              | `GET`, `PUT`, `DELETE tenant/protected/api/v1/company/branding`; `PUT`, `DELETE …/company/branding/logo`                             |
 
 ## Features
 
-| Area                                                           | Route                         | Who       |
-| -------------------------------------------------------------- | ----------------------------- | --------- |
-| Sign in (workspace → credentials, remembered workspaces)       | `/login`                      | public    |
-| Create a workspace (2-step wizard)                             | `/register`                   | public    |
-| Set password with a one-time password, then auto sign-in       | `/set-password`               | public    |
-| Overview: KPIs, team composition, activity, sign-in link       | `/`                           | signed in |
-| Users: search, filters, pagination, column chooser, CSV export | `/users`                      | signed in |
-| Invite / edit / deactivate / delete / resend invite            | `/users` (and the ⌘K palette) | admins    |
-| Settings: profile, change password, session, theme             | `/settings/:tab`              | signed in |
+| Area                                                            | Route                         | Who                        |
+| --------------------------------------------------------------- | ----------------------------- | -------------------------- |
+| Sign in (credentials → workspace picker, remembered workspaces) | `/login`                      | public                     |
+| Create a workspace (2-step wizard, pick products)               | `/register`                   | public                     |
+| Set password with a one-time password, then auto sign-in        | `/set-password`               | public                     |
+| Overview: products, KPIs, team composition, activity            | `/`                           | signed in                  |
+| Users: search, filters, pagination, column chooser, CSV export  | `/users`                      | `platform.users.read`      |
+| Invite / edit roles / deactivate / remove / resend invite       | `/users` (and the ⌘K palette) | `platform.users.manage`    |
+| Roles: list, create / edit with permissions per product, delete | `/roles`                      | `platform.roles.read`      |
+| Branding                                                        | `/company`                    | `platform.branding.manage` |
+| Settings: profile, change password, session, theme              | `/settings/:tab`              | signed in                  |
 
 Also included:
 

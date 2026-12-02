@@ -22,7 +22,14 @@ namespace WebApiTests.Helpers;
 
 public static class TenantHttpClientExtensions
 {
+    // Personas seeded into every company made by FunctionalTestBase.CreateTenantAsync.
+    public const string AdminPersona = "tenant_admin";
+    public const string MemberPersona = "user";
+    public const string TestUserEmail = "test.admin@example.com";
+    public const string TestMemberEmail = "test.member@example.com";
+
     public static readonly Guid TestUserId = new("11111111-1111-1111-1111-111111111111");
+    public static readonly Guid TestMemberUserId = new("22222222-2222-2222-2222-222222222222");
 
     private static readonly IConfiguration Configuration = new ConfigurationBuilder()
         .SetBasePath(Directory.GetCurrentDirectory())
@@ -36,13 +43,14 @@ public static class TenantHttpClientExtensions
         string url,
         object? body,
         Guid tenantId,
-        string role = "tenant_admin")
+        string persona = AdminPersona)
     {
+        // The permissions come from the persona's roles in the tenant database, not from the token.
+        Guid userId = persona == AdminPersona ? TestUserId : TestMemberUserId;
         Claim[] claims =
         [
-            new Claim("user_id", TestUserId.ToString()),
+            new Claim("user_id", userId.ToString()),
             new Claim("tenant_id", tenantId.ToString()),
-            new Claim("role", role),
             new Claim("token_use", "access"),
         ];
 

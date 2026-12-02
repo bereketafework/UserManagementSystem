@@ -14,6 +14,8 @@
 //     (e.g. services.AddScoped<IPriceCalculator, PriceCalculator>()).
 // =============================================================================
 using System.Reflection;
+using Application.MultiTenants.Access;
+using Application.MultiTenants.Auth;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,6 +31,10 @@ public static class ApplicationDI
 
         // FluentValidation - request validators
         services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
+
+        // Access control (roles x subscriptions) and workspace sign-in, per request
+        services.AddScoped<IAccessControlService, AccessControlService>();
+        services.AddScoped<WorkspaceSessionFactory>();
 
         return services;
     }

@@ -13,8 +13,8 @@ const features = [
   },
   {
     icon: ShieldCheck,
-    title: "Role-based access",
-    text: "Admins manage the team; members see the directory.",
+    title: "Roles and permissions",
+    text: "Custom roles per company, for the products it uses.",
   },
   {
     icon: KeyRound,
@@ -24,7 +24,7 @@ const features = [
 ];
 
 const preview = [
-  { name: "Amara Okafor", role: "Admin", tone: "bg-success" },
+  { name: "Amara Okafor", role: "Administrator", tone: "bg-success" },
   { name: "Lucas Meyer", role: "Member", tone: "bg-success" },
   { name: "Hana Tadesse", role: "Member", tone: "bg-warning" },
 ];

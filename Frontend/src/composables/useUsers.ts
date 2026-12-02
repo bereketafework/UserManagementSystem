@@ -5,6 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { computed, toValue, type MaybeRefOrGetter } from "vue";
 
 import { usersApi } from "@/lib/api/services";
+import { PERMISSIONS, SYSTEM_ROLES } from "@/lib/permissions";
 import { useSessionStore } from "@/stores/session";
 import type { CreateUserRequest, ListUsersParams, UpdateUserRequest, UserDto } from "@/types/api";
 
@@ -21,15 +22,20 @@ export interface UserStats {
   total: number;
   active: number;
   inactive: number;
-  admins: number;
-  members: number;
+  administrators: number;
+  /** Everyone without the Administrator role. */
+  others: number;
 }
 
-export function useUsersQuery(params: MaybeRefOrGetter<ListUsersParams>) {
+export function useUsersQuery(
+  params: MaybeRefOrGetter<ListUsersParams>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   return useQuery({
     queryKey: computed(() => userKeys.list(toValue(params))),
     queryFn: () => usersApi.list(toValue(params)),
     placeholderData: keepPreviousData,
+    enabled: computed(() => toValue(enabled)),
   });
 }
 
@@ -59,25 +65,38 @@ export function useMeQuery() {
   return useQuery({
     queryKey: userKeys.me(),
     queryFn: async () => {
+      const requestedWith = session.token;
       const me = await usersApi.me();
-      session.updateProfile({ fullName: me.fullName, role: me.role, email: me.email });
+      // Ignore a response that arrives after a workspace switch.
+      if (session.token === requestedWith) {
+        session.updateProfile({ fullName: me.fullName, roles: me.roles, email: me.email });
+      }
       return me;
     },
   });
 }
 
+/** Needs permission to read users; disabled (no data) otherwise. */
 export function useUserStatsQuery() {
+  const session = useSessionStore();
   return useQuery({
     queryKey: userKeys.stats(),
     queryFn: async (): Promise<UserStats> => {
-      const [total, active, inactive, admins] = await Promise.all([
+      const [total, active, inactive, administrators] = await Promise.all([
         usersApi.count(),
         usersApi.count({ isActive: true }),
         usersApi.count({ isActive: false }),
-        usersApi.count({ role: "Admin" }),
+        usersApi.count({ roleId: SYSTEM_ROLES.administrator }),
       ]);
-      return { total, active, inactive, admins, members: Math.max(total - admins, 0) };
+      return {
+        total,
+        active,
+        inactive,
+        administrators,
+        others: Math.max(total - administrators, 0),
+      };
     },
+    enabled: computed(() => session.can(PERMISSIONS.usersRead)),
   });
 }
 

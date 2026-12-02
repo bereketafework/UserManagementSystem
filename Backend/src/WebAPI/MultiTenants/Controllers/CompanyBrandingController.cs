@@ -7,11 +7,12 @@
 //           Every endpoint returns 200 with the full CompanyBrandingDto.
 //             GET    /company/branding        read (any company user; defaults
 //                                             when never customized)
-//             PUT    /company/branding        replace all non-logo settings (admin)
+//             PUT    /company/branding        replace all non-logo settings
 //             PUT    /company/branding/logo   upload logo, multipart field
-//                                             "file" (admin, max 512 KB)
-//             DELETE /company/branding/logo   remove the logo (admin)
-//             DELETE /company/branding        reset everything to defaults (admin)
+//                                             "file" (max 512 KB)
+//             DELETE /company/branding/logo   remove the logo
+//             DELETE /company/branding        reset everything to defaults
+//           Every change needs platform.branding.manage.
 // =============================================================================
 using Application.MultiTenants.Branding;
 using Application.MultiTenants.Branding.GetCompanyBranding;
@@ -19,6 +20,7 @@ using Application.MultiTenants.Branding.RemoveCompanyLogo;
 using Application.MultiTenants.Branding.ResetCompanyBranding;
 using Application.MultiTenants.Branding.UpdateCompanyBranding;
 using Application.MultiTenants.Branding.UploadCompanyLogo;
+using Domain.Common.Access;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -27,8 +29,8 @@ using WebAPI.MultiTenants.Contracts.Branding;
 
 namespace WebAPI.MultiTenants.Controllers;
 
-[Authorize]
 [ApiController]
+[Authorize(Policy = AuthorizationPolicies.TenantUser)]
 [Produces("application/json")]
 [Route(MultiTenantApiRoutes.CompanyBranding)]
 public sealed class CompanyBrandingController(IMediator mediator) : ControllerBase
@@ -37,7 +39,6 @@ public sealed class CompanyBrandingController(IMediator mediator) : ControllerBa
     // before they are buffered; the 512 KB logo rule itself is checked by the validator.
     private const long MaxLogoRequestBytes = 1024 * 1024;
 
-    [Authorize(Policy = AuthorizationPolicies.TenantUser)]
     [HttpGet]
     [ProducesResponseType<CompanyBrandingDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken cancellationToken = default)
@@ -46,7 +47,7 @@ public sealed class CompanyBrandingController(IMediator mediator) : ControllerBa
         return Ok(branding);
     }
 
-    [Authorize(Policy = AuthorizationPolicies.CompanyAdministrator)]
+    [HasPermission(Permissions.Platform.BrandingManage)]
     [HttpPut]
     [ProducesResponseType<CompanyBrandingDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -76,7 +77,7 @@ public sealed class CompanyBrandingController(IMediator mediator) : ControllerBa
     }
 
     // multipart/form-data with a single file field named "file".
-    [Authorize(Policy = AuthorizationPolicies.CompanyAdministrator)]
+    [HasPermission(Permissions.Platform.BrandingManage)]
     [HttpPut(MultiTenantApiRoutes.CompanyBrandingLogo)]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxLogoRequestBytes)]
@@ -96,7 +97,7 @@ public sealed class CompanyBrandingController(IMediator mediator) : ControllerBa
         return Ok(branding);
     }
 
-    [Authorize(Policy = AuthorizationPolicies.CompanyAdministrator)]
+    [HasPermission(Permissions.Platform.BrandingManage)]
     [HttpDelete(MultiTenantApiRoutes.CompanyBrandingLogo)]
     [ProducesResponseType<CompanyBrandingDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -106,7 +107,7 @@ public sealed class CompanyBrandingController(IMediator mediator) : ControllerBa
         return Ok(branding);
     }
 
-    [Authorize(Policy = AuthorizationPolicies.CompanyAdministrator)]
+    [HasPermission(Permissions.Platform.BrandingManage)]
     [HttpDelete]
     [ProducesResponseType<CompanyBrandingDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

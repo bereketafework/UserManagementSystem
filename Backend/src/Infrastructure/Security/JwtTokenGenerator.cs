@@ -1,14 +1,18 @@
 // =============================================================================
 // FILE    : JwtTokenGenerator.cs
 // LAYER   : Infrastructure -> Security
-// PURPOSE : Mints HS256 JWT tokens carrying user_id, tenant_id, role, email,
-//           and token_use ("access" vs "password_reset") claims.
+// PURPOSE : Mints HS256 JWT tokens. Every token has user_id (global account id),
+//           email and token_use. Access tokens add tenant_id and a SNAPSHOT of
+//           the person's products and permissions in that company, for
+//           front-ends and downstream products (ERP / LMS / EMR). This service
+//           itself re-checks permissions against live data on every request.
+//           Repeated claims (products, permissions) serialize as a JSON array,
+//           or as a plain string when there is only one value.
 // =============================================================================
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Application.Abstractions.Interfaces;
-using Domain.MultiTenants.User;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -16,44 +20,56 @@ namespace Infrastructure.Security;
 
 public sealed class JwtTokenGenerator(IOptions<JwtOptions> options) : IJwtTokenGenerator
 {
+    public const string UserIdClaim = "user_id";
+    public const string TenantIdClaim = "tenant_id";
+    public const string ProductsClaim = "products";
+    public const string PermissionsClaim = "permissions";
     public const string TokenUseClaim = "token_use";
     public const string AccessTokenUse = "access";
+    public const string WorkspaceSelectionTokenUse = "workspace_selection";
     public const string PasswordResetTokenUse = "password_reset";
-    public const string TenantAdminRoleName = "tenant_admin";
-    public const string TenantMemberRoleName = "user";
 
     private readonly JwtOptions _options = options.Value;
 
-    public JwtTokenResult GenerateAccessToken(Guid userId, Guid tenantId, string email, UserRole role)
+    public JwtTokenResult GenerateAccessToken(AccessTokenClaims claims)
     {
-        string roleName = role == UserRole.Admin ? TenantAdminRoleName : TenantMemberRoleName;
-        DateTime expiresAt = DateTime.UtcNow.AddMinutes(Math.Max(5, _options.AccessTokenExpirationMinutes));
+        ArgumentNullException.ThrowIfNull(claims);
 
-        Claim[] claims =
+        Claim[] tokenClaims =
         [
-            new Claim("user_id", userId.ToString()),
-            new Claim("tenant_id", tenantId.ToString()),
-            new Claim(JwtRegisteredClaimNames.Email, email),
-            new Claim("role", roleName),
+            new Claim(UserIdClaim, claims.UserId.ToString()),
+            new Claim(TenantIdClaim, claims.TenantId.ToString()),
+            new Claim(JwtRegisteredClaimNames.Email, claims.Email),
             new Claim(TokenUseClaim, AccessTokenUse),
+            .. claims.Products.Select(product => new Claim(ProductsClaim, product)),
+            .. claims.Permissions.Select(permission => new Claim(PermissionsClaim, permission)),
         ];
 
-        return BuildToken(claims, expiresAt);
+        return BuildToken(tokenClaims, ExpiryFrom(_options.AccessTokenExpirationMinutes));
     }
 
-    public JwtTokenResult GeneratePasswordResetToken(Guid userId, Guid tenantId, string email)
+    public JwtTokenResult GenerateWorkspaceSelectionToken(Guid userId, string email)
     {
-        DateTime expiresAt = DateTime.UtcNow.AddMinutes(Math.Max(5, _options.PasswordResetTokenExpirationMinutes));
+        return BuildAccountToken(userId, email, WorkspaceSelectionTokenUse, _options.WorkspaceSelectionTokenExpirationMinutes);
+    }
 
+    public JwtTokenResult GeneratePasswordResetToken(Guid userId, string email)
+    {
+        return BuildAccountToken(userId, email, PasswordResetTokenUse, _options.PasswordResetTokenExpirationMinutes);
+    }
+
+    private static DateTime ExpiryFrom(int minutes) => DateTime.UtcNow.AddMinutes(Math.Max(5, minutes));
+
+    private JwtTokenResult BuildAccountToken(Guid userId, string email, string tokenUse, int expirationMinutes)
+    {
         Claim[] claims =
         [
-            new Claim("user_id", userId.ToString()),
-            new Claim("tenant_id", tenantId.ToString()),
+            new Claim(UserIdClaim, userId.ToString()),
             new Claim(JwtRegisteredClaimNames.Email, email),
-            new Claim(TokenUseClaim, PasswordResetTokenUse),
+            new Claim(TokenUseClaim, tokenUse),
         ];
 
-        return BuildToken(claims, expiresAt);
+        return BuildToken(claims, ExpiryFrom(expirationMinutes));
     }
 
     private JwtTokenResult BuildToken(Claim[] claims, DateTime expiresAt)

@@ -1,82 +1,63 @@
 // =============================================================================
 // FILE    : ChangePasswordCommandHandler.cs
 // LAYER   : Application -> MultiTenants -> Auth -> ChangePassword
-// PURPOSE : Finds the company by name, validates the user's OTP or current
-//           password and stores the new permanent password in that company's DB.
+// PURPOSE : Verifies the one-time or current password of the global account
+//           (central DB) and stores the new password.
+// SECURITY: Unknown email and a wrong password fail with the same 401 message.
 // =============================================================================
 using Application.Abstractions.Interfaces;
-using Domain.Central.External.Tenant;
+using Domain.Central.Account;
 using Domain.Common.Exceptions;
-using Domain.MultiTenants.User;
 using MediatR;
 
 namespace Application.MultiTenants.Auth.ChangePassword;
 
 public sealed class ChangePasswordCommandHandler(
-    IUserRepository userRepository,
-    ITenantRepository tenantRepository,
-    ITenantContextResolver tenantContextResolver,
-    ITenantUnitOfWork unitOfWork,
+    IUserAccountRepository accountRepository,
+    ICentralUnitOfWork unitOfWork,
     IPasswordHasher passwordHasher) : IRequestHandler<ChangePasswordCommand, ChangePasswordResponseDto>
 {
     public async Task<ChangePasswordResponseDto> Handle(ChangePasswordCommand request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        await CompanyWorkspace.ActivateAsync(
-            tenantRepository, tenantContextResolver, request.CompanyName, cancellationToken);
-
-        string normalizedEmail = UserEntity.NormalizeEmail(request.Email);
-        UserEntity user = await userRepository.GetByEmailAsync(normalizedEmail, cancellationToken)
-            ?? throw new UnauthorizedException(CompanyWorkspace.InvalidCredentialsMessage);
-
-        user.EnsureActive();
+        UserAccountEntity account = await accountRepository.GetByEmailAsync(request.Email, cancellationToken)
+            ?? throw new UnauthorizedException(AuthConstants.InvalidCredentialsMessage);
 
         DateTime utcNow = DateTime.UtcNow;
-        string newHash = passwordHasher.Hash(request.NewPassword);
 
-        if (user.MustChangePassword)
+        if (account.MustChangePassword)
         {
-            if (string.IsNullOrWhiteSpace(user.OneTimePasswordHash)
-                || !passwordHasher.Verify(request.CurrentPassword, user.OneTimePasswordHash))
+            if (string.IsNullOrWhiteSpace(account.OneTimePasswordHash)
+                || !passwordHasher.Verify(request.CurrentPassword, account.OneTimePasswordHash))
             {
-                throw new UnauthorizedException("Invalid email or one-time password.");
+                throw new UnauthorizedException(AuthConstants.InvalidCredentialsMessage);
             }
 
-            if (user.IsOneTimePasswordExpired(utcNow))
+            if (account.IsOneTimePasswordExpired(utcNow))
             {
-                throw new BadRequestException("Your one-time password has expired. Please request a new one from your company administrator.");
+                throw new BadRequestException(
+                    "Your one-time password has expired. Ask a company administrator to send a new one.");
             }
 
-            user.CompletePasswordSetupWithOtp(newHash, utcNow);
+            account.CompletePasswordSetupWithOtp(passwordHasher.Hash(request.NewPassword), utcNow);
         }
         else
         {
-            if (string.IsNullOrWhiteSpace(user.PasswordHash)
-                || !passwordHasher.Verify(request.CurrentPassword, user.PasswordHash))
+            if (string.IsNullOrWhiteSpace(account.PasswordHash)
+                || !passwordHasher.Verify(request.CurrentPassword, account.PasswordHash))
             {
-                throw new UnauthorizedException("Invalid email or current password.");
+                throw new UnauthorizedException(AuthConstants.InvalidCredentialsMessage);
             }
 
-            user.ChangePassword(newHash, utcNow);
+            account.ChangePassword(passwordHasher.Hash(request.NewPassword), utcNow);
         }
 
-        await unitOfWork.BeginTransactionAsync(cancellationToken);
-        try
-        {
-            await userRepository.UpdateAsync(user, cancellationToken);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-            await unitOfWork.CommitAsync(cancellationToken);
-        }
-        catch
-        {
-            await unitOfWork.RollbackAsync(cancellationToken);
-            unitOfWork.DiscardPendingChanges();
-            throw;
-        }
+        await accountRepository.UpdateAsync(account, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new ChangePasswordResponseDto(
-            user.Email,
-            "Password changed successfully. You can now log in with your new password.");
+            account.Email,
+            "Password changed successfully. You can now sign in with your new password.");
     }
 }

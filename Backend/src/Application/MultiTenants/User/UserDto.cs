@@ -1,9 +1,11 @@
 // =============================================================================
 // FILE    : UserDto.cs
 // LAYER   : Application -> MultiTenants -> User
-// PURPOSE : Public response DTO for tenant users (never exposes hashes).
+// PURPOSE : Public response DTO for a company's user (never exposes hashes).
+//           Name, roles, active flag and last sign-in are per company;
+//           MustChangePassword / PasswordChangedAt come from the global account.
 // =============================================================================
-using Domain.MultiTenants.User;
+using Application.MultiTenants.Role;
 
 namespace Application.MultiTenants.User;
 
@@ -11,7 +13,7 @@ public sealed record UserDto(
     Guid Id,
     string Email,
     string FullName,
-    UserRole Role,
+    IReadOnlyList<RoleSummaryDto> Roles,
     bool IsActive,
     bool MustChangePassword,
     DateTime? LastLoginAt,

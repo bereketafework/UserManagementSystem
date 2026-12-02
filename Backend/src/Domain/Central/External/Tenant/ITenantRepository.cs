@@ -15,6 +15,9 @@ public interface ITenantRepository
 
     Task<TenantEntity?> GetByIdAsync(Guid tenantId, CancellationToken ct = default);
 
+    // Every tenant, ordered by display name. Read-only (not tracked).
+    Task<IReadOnlyList<TenantEntity>> ListAsync(CancellationToken ct = default);
+
     // Exact, case-insensitive match on DisplayName (input is trimmed). Read-only (not tracked).
     Task<TenantEntity?> GetByDisplayNameAsync(string displayName, CancellationToken ct = default);
 

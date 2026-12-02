@@ -1,10 +1,10 @@
 // =============================================================================
 // FILE    : UserRequests.cs
 // LAYER   : WebAPI -> MultiTenants -> Contracts -> User
-// PURPOSE : HTTP request contracts for registering and updating tenant users.
+// PURPOSE : HTTP request bodies for inviting and updating company users.
+//           RoleIds replaces the user's roles; leave it out to keep them
+//           (update) or to get the Member role (invite).
 // =============================================================================
-using Domain.MultiTenants.User;
-
 namespace WebAPI.MultiTenants.Contracts.User;
 
 public sealed class RegisterUserRequest
@@ -13,14 +13,14 @@ public sealed class RegisterUserRequest
 
     public required string FullName { get; init; }
 
-    public UserRole Role { get; init; } = UserRole.Member;
+    public IReadOnlyList<Guid>? RoleIds { get; init; }
 }
 
 public sealed class UpdateUserRequest
 {
     public string? FullName { get; init; }
 
-    public UserRole? Role { get; init; }
-
     public bool? IsActive { get; init; }
+
+    public IReadOnlyList<Guid>? RoleIds { get; init; }
 }

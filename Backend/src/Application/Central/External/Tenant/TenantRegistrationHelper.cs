@@ -5,9 +5,9 @@
 //           entity before provisioning its database.
 // =============================================================================
 using Application.Abstractions.Interfaces;
+using Domain.Central.Account;
 using Domain.Central.External.Tenant;
 using Domain.Common.Exceptions;
-using Domain.MultiTenants.User;
 
 namespace Application.Central.External.Tenant;
 
@@ -44,7 +44,7 @@ internal static class TenantRegistrationHelper
             Identifier = identifier,
             DisplayName = displayName,
             Name = databaseName,
-            CompanyEmail = string.IsNullOrWhiteSpace(companyEmail) ? null : UserEntity.NormalizeEmail(companyEmail),
+            CompanyEmail = string.IsNullOrWhiteSpace(companyEmail) ? null : UserAccountEntity.NormalizeEmail(companyEmail),
             DefaultLocale = string.IsNullOrWhiteSpace(defaultLocale) ? DefaultLocale : defaultLocale.Trim(),
             Status = TenantStatus.Pending,
             SharedDatabaseServer = true,

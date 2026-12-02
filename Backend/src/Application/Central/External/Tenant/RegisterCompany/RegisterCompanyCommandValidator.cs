@@ -4,6 +4,7 @@
 // PURPOSE : Validates public company registration inputs.
 // =============================================================================
 using Domain.Central.External.Tenant;
+using Domain.Common.Access;
 using Domain.MultiTenants.User;
 using FluentValidation;
 
@@ -36,5 +37,11 @@ public sealed class RegisterCompanyCommandValidator : AbstractValidator<Register
             .Must(TenantValidationRules.BeKnownCulture)
             .WithMessage("Locale '{PropertyValue}' is not a known culture (e.g. 'en-US', 'am-ET').")
             .When(x => !string.IsNullOrWhiteSpace(x.DefaultLocale));
+
+        RuleForEach(x => x.Products)
+            .Must(ProductCatalog.IsSubscribable)
+            .WithMessage((_, code) =>
+                $"'{code}' is not a product a company can subscribe to. " +
+                $"Use one of: {string.Join(", ", ProductCatalog.Subscribable.Select(p => p.Code))}.");
     }
 }

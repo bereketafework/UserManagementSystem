@@ -12,7 +12,6 @@ import {
   SearchX,
   ShieldCheck,
   Trash2,
-  User,
   UserCheck,
   UserX,
 } from "@lucide/vue";
@@ -40,11 +39,12 @@ import {
 import { useUserQuery } from "@/composables/useUsers";
 import { getErrorMessage } from "@/lib/api/errors";
 import { formatDateTime, fromNow } from "@/lib/format";
+import { PERMISSIONS } from "@/lib/permissions";
 import { useSessionStore } from "@/stores/session";
 import { useUiStore } from "@/stores/ui";
 import { useUserActionsStore } from "@/stores/userActions";
 
-import RoleBadge from "./RoleBadge.vue";
+import RoleBadges from "./RoleBadges.vue";
 import StatusBadge from "./StatusBadge.vue";
 
 const ui = useUiStore();
@@ -68,6 +68,7 @@ const open = computed({
 });
 
 const isSelf = computed(() => user.value?.id === session.userId);
+const canManage = computed(() => session.can(PERMISSIONS.usersManage));
 
 const { copy } = useClipboard({ legacy: true });
 async function copyEmail(): Promise<void> {
@@ -165,11 +166,11 @@ const timeline = computed(() => {
               </DialogDescription>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
-              <RoleBadge :role="user.role" />
+              <RoleBadges :roles="user.roles" />
               <StatusBadge :user="user" />
             </div>
 
-            <div v-if="session.isAdmin" class="flex flex-wrap gap-2 pt-1">
+            <div v-if="canManage" class="flex flex-wrap gap-2 pt-1">
               <Button size="sm" @click="actions.edit(user)"><Pencil /> Edit</Button>
               <Button
                 v-if="user.mustChangePassword"
@@ -197,7 +198,7 @@ const timeline = computed(() => {
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" @select="actions.request('delete', user)">
-                    <Trash2 /> Delete user
+                    <Trash2 /> Remove from workspace
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -214,12 +215,10 @@ const timeline = computed(() => {
             <dl class="grid gap-px overflow-hidden rounded-lg border bg-border">
               <div class="flex items-center justify-between gap-4 bg-card px-4 py-3">
                 <dt class="flex items-center gap-2.5 text-sm text-muted-foreground">
-                  <ShieldCheck v-if="user.role === 'Admin'" class="size-4" />
-                  <User v-else class="size-4" />
-                  Role
+                  <ShieldCheck class="size-4" /> Roles
                 </dt>
                 <dd class="text-right text-sm font-medium">
-                  {{ user.role === "Admin" ? "Admin · can manage users" : "Member · view only" }}
+                  {{ user.roles.map((r) => r.name).join(", ") || "No role" }}
                 </dd>
               </div>
               <div class="flex items-center justify-between gap-4 bg-card px-4 py-3">

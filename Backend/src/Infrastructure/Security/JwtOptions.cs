@@ -18,4 +18,7 @@ public sealed class JwtOptions
     public int AccessTokenExpirationMinutes { get; init; } = 60;
 
     public int PasswordResetTokenExpirationMinutes { get; init; } = 15;
+
+    // Lifetime of the token that only lets a signed-in account pick a company.
+    public int WorkspaceSelectionTokenExpirationMinutes { get; init; } = 10;
 }

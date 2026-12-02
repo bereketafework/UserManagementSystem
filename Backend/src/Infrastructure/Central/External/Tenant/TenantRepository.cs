@@ -27,6 +27,11 @@ public sealed class TenantRepository(CentralDbContext context) : ITenantReposito
         return context.Tenants.FirstOrDefaultAsync(entity => entity.TenantId == tenantId, ct);
     }
 
+    public async Task<IReadOnlyList<TenantEntity>> ListAsync(CancellationToken ct = default)
+    {
+        return await context.Tenants.AsNoTracking().OrderBy(t => t.DisplayName).ToListAsync(ct);
+    }
+
     public Task<TenantEntity?> GetByDisplayNameAsync(string displayName, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(displayName);

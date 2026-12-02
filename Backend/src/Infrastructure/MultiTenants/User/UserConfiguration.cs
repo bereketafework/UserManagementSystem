@@ -1,8 +1,11 @@
 // =============================================================================
 // FILE    : UserConfiguration.cs
 // LAYER   : Infrastructure -> MultiTenants -> User
-// PURPOSE : EF Core mapping of UserEntity -> "Users" table in each tenant DB.
+// PURPOSE : EF Core mapping of UserEntity -> "Users" table in each tenant DB,
+//           plus the "UserRoles" join table (many users <-> many roles).
+//           Users.Id = the global account id (central UserAccounts.Id).
 // =============================================================================
+using Domain.MultiTenants.Role;
 using Domain.MultiTenants.User;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -16,6 +19,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<UserEntity>
         builder.ToTable("Users");
 
         builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).ValueGeneratedNever();
 
         builder.Property(e => e.Email)
             .IsRequired()
@@ -25,19 +29,6 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<UserEntity>
             .IsRequired()
             .HasMaxLength(UserEntity.FullNameMaxLength);
 
-        builder.Property(e => e.Role)
-            .IsRequired()
-            .HasConversion<int>();
-
-        builder.Property(e => e.PasswordHash)
-            .HasMaxLength(UserEntity.PasswordHashMaxLength);
-
-        builder.Property(e => e.OneTimePasswordHash)
-            .HasMaxLength(UserEntity.PasswordHashMaxLength);
-
-        builder.Property(e => e.MustChangePassword)
-            .IsRequired();
-
         builder.Property(e => e.IsActive)
             .IsRequired();
 
@@ -45,7 +36,23 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<UserEntity>
             .IsUnique()
             .HasFilter("\"DeletedAt\" IS NULL");
 
-        builder.HasIndex(e => e.Role);
         builder.HasIndex(e => e.IsActive);
+
+        builder.HasMany(e => e.Roles)
+            .WithMany()
+            .UsingEntity<Dictionary<string, object>>(
+                "UserRoles",
+                role => role.HasOne<RoleEntity>().WithMany().HasForeignKey("RoleId").OnDelete(DeleteBehavior.Cascade),
+                user => user.HasOne<UserEntity>().WithMany().HasForeignKey("UserId").OnDelete(DeleteBehavior.Cascade),
+                join =>
+                {
+                    join.ToTable("UserRoles");
+                    join.HasKey("UserId", "RoleId");
+                    join.HasIndex("RoleId");
+                });
+
+        builder.Navigation(e => e.Roles)
+            .HasField("_roles")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }

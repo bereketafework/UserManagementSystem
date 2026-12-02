@@ -12,6 +12,7 @@ export * from "./sheet";
 export * from "./dropdown-menu";
 export * from "./select";
 export { default as Switch } from "./switch/Switch.vue";
+export { default as Checkbox } from "./checkbox/Checkbox.vue";
 export { default as Tooltip } from "./tooltip/Tooltip.vue";
 export { default as Separator } from "./separator/Separator.vue";
 export { default as Skeleton } from "./skeleton/Skeleton.vue";

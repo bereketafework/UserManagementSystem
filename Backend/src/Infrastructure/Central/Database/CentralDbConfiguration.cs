@@ -9,8 +9,12 @@
 // ADD     : register new central repositories at the bottom.
 // =============================================================================
 using Application.Abstractions.Interfaces;
+using Domain.Central.Account;
 using Domain.Central.External.Tenant;
+using Domain.Central.Subscription;
+using Infrastructure.Central.Account;
 using Infrastructure.Central.External.Tenant;
+using Infrastructure.Central.Subscription;
 using Infrastructure.Common.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -42,6 +46,9 @@ public static class CentralDbConfiguration
 
         // Central repositories
         services.AddScoped<ITenantRepository, TenantRepository>();
+        services.AddScoped<IUserAccountRepository, UserAccountRepository>();
+        services.AddScoped<ITenantMembershipRepository, TenantMembershipRepository>();
+        services.AddScoped<ITenantSubscriptionRepository, TenantSubscriptionRepository>();
 
         return services;
     }

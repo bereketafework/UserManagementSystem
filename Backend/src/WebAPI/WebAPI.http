@@ -2,24 +2,33 @@
 # FILE    : WebAPI.http
 # PURPOSE : Ready-to-click HTTP requests for manual testing inside VS Code /
 #           Visual Studio / Rider.
-# NOTE    : Clients never send a tenant id. Sign-in identifies the company by
-#           its NAME; protected requests get the company from the Bearer
-#           token's `tenant_id` claim (set by the server at login).
+# NOTE    : Clients never send a tenant id. One email = one global account that
+#           may belong to several companies; protected requests get the company
+#           from the Bearer token's `tenant_id` claim (set by the server when a
+#           company is chosen). Design: docs/multi-tenant-access.md
 # =============================================================================
 @host = https://localhost:9501
 @centralPublic = {{host}}/user-management-service/central/public/api/v1
+@centralInternal = {{host}}/user-management-service/central/internal/api/v1
 @tenantPublic = {{host}}/user-management-service/tenant/public/api/v1
 @tenantProtected = {{host}}/user-management-service/tenant/protected/api/v1
 @companyName = Acme Trading
+@secondCompanyName = Acme Clinic
 @adminEmail = admin@acmetrading.com
 @token = replace-with-accessToken-from-login
 @userId = 00000000-0000-0000-0000-000000000000
+@roleId = 00000000-0000-0000-0000-000000000000
+@tenantId = 00000000-0000-0000-0000-000000000000
+@operatorApiKey = replace-with-PlatformOperator-ApiKey
 
 ### Health check
 GET {{host}}/health
 
-### 1. Public company registration (creates <CompanyName>Db + emails an OTP to companyEmail)
-#      201 { companyName, adminEmail, message }; 409 when the company already exists
+### Products a company can subscribe to
+GET {{centralPublic}}/products
+
+### 1. Register a company with ERP + LMS + EMR (creates <CompanyName>Db, emails an OTP)
+#      201 { companyName, adminEmail, products, message }; 409 when the company already exists
 POST {{centralPublic}}/tenants/register
 Content-Type: application/json
 
@@ -27,47 +36,115 @@ Content-Type: application/json
   "companyName": "{{companyName}}",
   "companyEmail": "{{adminEmail}}",
   "adminFullName": "Acme Owner",
-  "defaultLocale": "en-US"
+  "defaultLocale": "en-US",
+  "products": ["erp", "lms", "emr"]
 }
 
 ### 2. Login with the one-time password from the email
 #      200 with requiresPasswordChange: true and a short-lived password-reset token
-#      (that token is refused by every /users endpoint)
 POST {{tenantPublic}}/auth/login
 Content-Type: application/json
 
 {
-  "companyName": "{{companyName}}",
   "email": "{{adminEmail}}",
   "password": "REPLACE_WITH_OTP_FROM_EMAIL"
 }
 
-### 3. Change password (OTP or current password -> new permanent password)
-#      200 { email, message }
+### 3. Choose a password (OTP or current password -> new password, valid for every company)
 POST {{tenantPublic}}/auth/change-password
 Content-Type: application/json
 
 {
-  "companyName": "{{companyName}}",
   "email": "{{adminEmail}}",
   "currentPassword": "REPLACE_WITH_OTP_FROM_EMAIL",
   "newPassword": "StrongPassword@123"
 }
 
-### 4. Login -> copy accessToken into @token
-#      200 { accessToken, expiresAt, requiresPasswordChange, userId, companyName, email, fullName, role, message }
-#      401 "Invalid company name, email or password." for an unknown/inactive company, unknown email or wrong password
-#      (the company name is matched case-insensitively and trimmed)
+### 4. The SAME email registers a second company with ERP only
+#      No new password: the email says "sign in with your existing password"
+POST {{centralPublic}}/tenants/register
+Content-Type: application/json
+
+{
+  "companyName": "{{secondCompanyName}}",
+  "companyEmail": "{{adminEmail}}",
+  "products": ["erp"]
+}
+
+### 5. Login without a company -> requiresWorkspaceSelection: true + workspaces [...]
+#      (accessToken is then a workspace-selection token; copy it into @token)
+#      401 "Invalid email or password." for an unknown email, a wrong password or an unusable company
 POST {{tenantPublic}}/auth/login
 Content-Type: application/json
 
 {
-  "companyName": "{{companyName}}",
   "email": "{{adminEmail}}",
   "password": "StrongPassword@123"
 }
 
-### 5. Invite a user (company admin only) -> 201 + OTP email naming the company
+### 6. Login straight into one company -> access token for it
+POST {{tenantPublic}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "StrongPassword@123",
+  "companyName": "{{companyName}}"
+}
+
+### 7. Companies of the signed-in account (selection or access token)
+GET {{tenantProtected}}/account/workspaces
+Authorization: Bearer {{token}}
+
+### 8. Pick / switch company without the password -> new access token
+POST {{tenantProtected}}/account/workspaces/select
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "companyName": "{{secondCompanyName}}"
+}
+
+### 9. What can I do here? roles, effective permissions, products (subscribed / accessible)
+GET {{tenantProtected}}/access/me
+Authorization: Bearer {{token}}
+
+### 10. Permission catalog by product, flagged with this company's subscriptions (platform.roles.read)
+GET {{tenantProtected}}/access/permissions
+Authorization: Bearer {{token}}
+
+### 11. Roles of this company (platform.roles.read)
+GET {{tenantProtected}}/roles
+Authorization: Bearer {{token}}
+
+### 12. Create a role (platform.roles.manage) - only permissions of subscribed products
+POST {{tenantProtected}}/roles
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Accountant",
+  "description": "ERP finance",
+  "permissions": ["erp.finance.read", "erp.finance.manage"]
+}
+
+### 13. Replace a custom role (system roles are read-only)
+PUT {{tenantProtected}}/roles/{{roleId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Accountant",
+  "description": "ERP finance and inventory",
+  "permissions": ["erp.finance.read", "erp.finance.manage", "erp.inventory.read"]
+}
+
+### 14. Delete a custom role (409 while users still have it)
+DELETE {{tenantProtected}}/roles/{{roleId}}
+Authorization: Bearer {{token}}
+
+### 15. Invite a person with roles (platform.users.manage; default role: Member)
+#      A new email gets an OTP; an existing account is told to use its password
 POST {{tenantProtected}}/users
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -75,45 +152,45 @@ Content-Type: application/json
 {
   "email": "john.doe@acmetrading.com",
   "fullName": "John Doe",
-  "role": "Member"
+  "roleIds": ["{{roleId}}"]
 }
 
-### 6. List users of your company (optional: search, role=Admin|Member, isActive)
+### 16. List users of your company (platform.users.read; optional: search, roleId, isActive)
 GET {{tenantProtected}}/users?pageNumber=1&pageSize=10
 Authorization: Bearer {{token}}
 
-### 7. Get current user profile
+### 17. Get current user profile
 GET {{tenantProtected}}/users/me
 Authorization: Bearer {{token}}
 
-### 8. Get user by id
+### 18. Get user by id (platform.users.read)
 GET {{tenantProtected}}/users/{{userId}}
 Authorization: Bearer {{token}}
 
-### 9. Update user (company admin only; only the fields sent change)
+### 19. Update user (platform.users.manage; only the fields sent change, roleIds replaces the roles)
 PATCH {{tenantProtected}}/users/{{userId}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
   "fullName": "Johnathan Doe",
-  "role": "Admin",
+  "roleIds": ["0192f5d0-0000-7000-8000-000000000001"],
   "isActive": true
 }
 
-### 10. Resend a one-time password to a user (company admin only)
+### 20. Resend a one-time password (platform.users.manage; only before the person chose a password)
 POST {{tenantProtected}}/users/{{userId}}/resend-otp
 Authorization: Bearer {{token}}
 
-### 11. Delete user (company admin only; soft delete, cannot delete yourself)
+### 21. Remove a person from this company only (platform.users.manage; cannot remove yourself)
 DELETE {{tenantProtected}}/users/{{userId}}
 Authorization: Bearer {{token}}
 
-### 12. Get company branding (any signed-in user; defaults when never customized)
+### 22. Get company branding (any signed-in user; defaults when never customized)
 GET {{tenantProtected}}/company/branding
 Authorization: Bearer {{token}}
 
-### 13. Update company branding (company admin only; replaces every non-logo setting)
+### 23. Update company branding (platform.branding.manage; replaces every non-logo setting)
 PUT {{tenantProtected}}/company/branding
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -132,7 +209,7 @@ Content-Type: application/json
   "supportUrl": "https://help.acme.test"
 }
 
-### 14. Upload the company logo (company admin only; PNG/JPEG/WEBP/SVG, max 512 KB)
+### 24. Upload the company logo (platform.branding.manage; PNG/JPEG/WEBP/SVG, max 512 KB)
 PUT {{tenantProtected}}/company/branding/logo
 Authorization: Bearer {{token}}
 Content-Type: multipart/form-data; boundary=LogoBoundary
@@ -144,10 +221,31 @@ Content-Type: image/svg+xml
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#059669"/></svg>
 --LogoBoundary--
 
-### 15. Remove the company logo (company admin only)
+### 25. Remove the company logo (platform.branding.manage)
 DELETE {{tenantProtected}}/company/branding/logo
 Authorization: Bearer {{token}}
 
-### 16. Reset branding to defaults (company admin only; also removes the logo)
+### 26. Reset branding to defaults (platform.branding.manage; also removes the logo)
 DELETE {{tenantProtected}}/company/branding
 Authorization: Bearer {{token}}
+
+### 27. Platform operator: companies and their active products
+GET {{centralInternal}}/tenants
+X-Api-Key: {{operatorApiKey}}
+
+### 28. Platform operator: one company's subscriptions
+GET {{centralInternal}}/tenants/{{tenantId}}/subscriptions
+X-Api-Key: {{operatorApiKey}}
+
+### 29. Platform operator: start / renew a subscription (expiresAt null = no end date)
+PUT {{centralInternal}}/tenants/{{tenantId}}/subscriptions/lms
+X-Api-Key: {{operatorApiKey}}
+Content-Type: application/json
+
+{
+  "expiresAt": "2027-12-31T00:00:00Z"
+}
+
+### 30. Platform operator: cancel a subscription now (its permissions stop on the next request)
+DELETE {{centralInternal}}/tenants/{{tenantId}}/subscriptions/lms
+X-Api-Key: {{operatorApiKey}}

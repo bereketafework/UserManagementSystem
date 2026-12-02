@@ -55,6 +55,13 @@ public abstract class BaseEntity
         DeletedBy = deletedBy;
     }
 
+    // Undo a soft delete (e.g. a person removed from a company is invited again).
+    protected void Restore()
+    {
+        DeletedAt = null;
+        DeletedBy = null;
+    }
+
     // Methods (not a property) so EF Core never tries to map the collection.
     public IReadOnlyList<IDomainEvent> GetDomainEvents() => _domainEvents.AsReadOnly();
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { watch } from "vue";
+import { ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import AccessSync from "@/components/layout/AccessSync.vue";
 import AppHeader from "@/components/layout/AppHeader.vue";
 import AppSidebar from "@/components/layout/AppSidebar.vue";
 import BrandingSync from "@/components/layout/BrandingSync.vue";
@@ -38,6 +39,17 @@ watch(
   () => route.fullPath,
   () => (ui.mobileNavOpen = false),
 );
+
+// Switching workspace swaps the token in place: re-mount everything below so every
+// page, query and dialog starts fresh for the new company. (Kept while signing out,
+// so nothing re-mounts without a session.)
+const workspaceKey = ref(session.workspace?.companyName ?? "");
+watch(
+  () => session.workspace?.companyName,
+  (companyName) => {
+    if (companyName) workspaceKey.value = companyName;
+  },
+);
 </script>
 
 <template>
@@ -48,9 +60,11 @@ watch(
     Skip to content
   </a>
   <TopProgress />
-  <BrandingSync />
 
-  <div class="flex min-h-dvh">
+  <div :key="workspaceKey" class="flex min-h-dvh">
+    <BrandingSync />
+    <AccessSync />
+
     <aside
       :class="
         cn(
@@ -84,9 +98,10 @@ watch(
         </RouterView>
       </main>
     </div>
-  </div>
 
-  <CommandPalette />
-  <UserDetailSheet />
-  <UserActionsHost />
+    <!-- Dialogs render in a portal, outside this layout. -->
+    <CommandPalette />
+    <UserDetailSheet />
+    <UserActionsHost />
+  </div>
 </template>

@@ -1,18 +1,30 @@
 // =============================================================================
 // FILE    : IJwtTokenGenerator.cs
 // LAYER   : Application -> Abstractions -> Interfaces
-// PURPOSE : Generates access and password-reset JWT tokens for tenant users.
+// PURPOSE : Mints the three token kinds (claim `token_use`):
+//             access              - signed in to ONE company (tenant_id) with a
+//                                   snapshot of products + permissions
+//             workspace_selection - password verified, company not chosen yet
+//             password_reset      - one-time password verified, the account
+//                                   must choose a password first
 // IMPL    : Infrastructure/Security/JwtTokenGenerator.cs
 // =============================================================================
-using Domain.MultiTenants.User;
-
 namespace Application.Abstractions.Interfaces;
 
 public sealed record JwtTokenResult(string AccessToken, DateTime ExpiresAt);
 
+public sealed record AccessTokenClaims(
+    Guid UserId,
+    Guid TenantId,
+    string Email,
+    IReadOnlyCollection<string> Products,
+    IReadOnlyCollection<string> Permissions);
+
 public interface IJwtTokenGenerator
 {
-    JwtTokenResult GenerateAccessToken(Guid userId, Guid tenantId, string email, UserRole role);
+    JwtTokenResult GenerateAccessToken(AccessTokenClaims claims);
 
-    JwtTokenResult GeneratePasswordResetToken(Guid userId, Guid tenantId, string email);
+    JwtTokenResult GenerateWorkspaceSelectionToken(Guid userId, string email);
+
+    JwtTokenResult GeneratePasswordResetToken(Guid userId, string email);
 }

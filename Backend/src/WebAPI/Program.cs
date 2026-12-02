@@ -10,8 +10,10 @@
 // WHY     : Kept short on purpose - all real configuration lives in each
 //           layer's DI extension (AddApplication / AddInfrastructure / AddWebAPI).
 // PIPELINE ORDER
-//   ExceptionHandler -> Routing -> CORS -> AuthN -> AuthZ -> TenantContext
-//   (tenant must be resolved AFTER authentication because it reads the JWT)
+//   ExceptionHandler -> Routing -> CORS -> AuthN -> TenantContext -> AuthZ
+//   (the tenant is resolved AFTER authentication because it reads the JWT,
+//    and BEFORE authorization because [HasPermission] checks need the
+//    company's roles and subscriptions)
 // =============================================================================
 using Application;
 using Application.Abstractions.Interfaces;
@@ -36,9 +38,8 @@ app.UseExceptionHandler();
 app.UseRouting();
 app.UseCors(WebApiDependencyInjection.CorsPolicyName);
 app.UseAuthentication();
-app.UseAuthorization();
-
 app.UseMiddleware<TenantContextMiddleware>();
+app.UseAuthorization();
 
 // Swagger UI in every environment except Production.
 if (!app.Environment.IsProduction())

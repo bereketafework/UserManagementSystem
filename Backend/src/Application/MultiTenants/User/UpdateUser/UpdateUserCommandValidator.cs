@@ -1,7 +1,7 @@
 // =============================================================================
 // FILE    : UpdateUserCommandValidator.cs
 // LAYER   : Application -> MultiTenants -> User -> UpdateUser
-// PURPOSE : Validates user update inputs.
+// PURPOSE : Validates partial user updates.
 // =============================================================================
 using Domain.MultiTenants.User;
 using FluentValidation;
@@ -20,8 +20,11 @@ public sealed class UpdateUserCommandValidator : AbstractValidator<UpdateUserCom
             .WithMessage($"Full name cannot exceed {UserEntity.FullNameMaxLength} characters.")
             .When(x => x.FullName is not null);
 
-        RuleFor(x => x.Role)
-            .IsInEnum().WithMessage("A valid user role is required.")
-            .When(x => x.Role.HasValue);
+        RuleFor(x => x.RoleIds)
+            .NotEmpty().WithMessage("A user needs at least one role.")
+            .When(x => x.RoleIds is not null);
+
+        RuleForEach(x => x.RoleIds)
+            .NotEmpty().WithMessage("Role ids cannot be empty.");
     }
 }

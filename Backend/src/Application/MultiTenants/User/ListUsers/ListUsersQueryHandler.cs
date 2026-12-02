@@ -1,18 +1,19 @@
 // =============================================================================
 // FILE    : ListUsersQueryHandler.cs
 // LAYER   : Application -> MultiTenants -> User -> ListUsers
-// PURPOSE : Lists users in the current tenant database with pagination.
+// PURPOSE : Pages the company's users (tenant DB), then loads the global
+//           accounts of that page in ONE central query for the account fields.
 // =============================================================================
 using Application.Abstractions.DTOs;
-using Application.Abstractions.Interfaces;
-using Domain.Common.Exceptions;
+using Domain.Central.Account;
 using Domain.MultiTenants.User;
 using MediatR;
 
 namespace Application.MultiTenants.User.ListUsers;
 
 public sealed class ListUsersQueryHandler(
-    IUserRepository userRepository) : IRequestHandler<ListUsersQuery, PaginatedResponseDto<UserDto>>
+    IUserRepository userRepository,
+    IUserAccountRepository accountRepository) : IRequestHandler<ListUsersQuery, PaginatedResponseDto<UserDto>>
 {
     private const int MaxPageSize = 100;
 
@@ -25,13 +26,16 @@ public sealed class ListUsersQueryHandler(
 
         (IReadOnlyList<UserEntity> items, int total) = await userRepository.SearchPaginatedAsync(
             request.Search,
-            request.Role,
+            request.RoleId,
             request.IsActive,
             pageNumber,
             pageSize,
             cancellationToken);
 
-        IReadOnlyList<UserDto> dtos = [.. items.Select(u => u.ToDto())];
+        IReadOnlyDictionary<Guid, UserAccountEntity> accounts =
+            await accountRepository.GetByIdsAsync([.. items.Select(u => u.Id)], cancellationToken);
+
+        IReadOnlyList<UserDto> dtos = [.. items.Select(u => u.ToDto(accounts.GetValueOrDefault(u.Id)))];
         return PaginatedResponseDto<UserDto>.Create(dtos, total, pageNumber, pageSize);
     }
 }

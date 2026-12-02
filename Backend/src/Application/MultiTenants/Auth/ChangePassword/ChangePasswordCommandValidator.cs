@@ -1,10 +1,9 @@
 // =============================================================================
 // FILE    : ChangePasswordCommandValidator.cs
 // LAYER   : Application -> MultiTenants -> Auth -> ChangePassword
-// PURPOSE : Validates password-change inputs and enforces password complexity.
+// PURPOSE : Validates change-password input and the strong-password rules.
 // =============================================================================
-using Domain.Central.External.Tenant;
-using Domain.MultiTenants.User;
+using Domain.Central.Account;
 using FluentValidation;
 
 namespace Application.MultiTenants.Auth.ChangePassword;
@@ -13,19 +12,14 @@ public sealed class ChangePasswordCommandValidator : AbstractValidator<ChangePas
 {
     public ChangePasswordCommandValidator()
     {
-        RuleFor(x => x.CompanyName)
-            .NotEmpty().WithMessage("Company name is required.")
-            .MaximumLength(TenantEntity.DisplayNameMaxLength)
-            .WithMessage($"Company name cannot exceed {TenantEntity.DisplayNameMaxLength} characters.");
-
         RuleFor(x => x.Email)
             .NotEmpty().WithMessage("Email is required.")
-            .MaximumLength(UserEntity.EmailMaxLength)
+            .MaximumLength(UserAccountEntity.EmailMaxLength)
             .EmailAddress().WithMessage("Email must be a valid email address.");
 
         RuleFor(x => x.CurrentPassword)
             .NotEmpty().WithMessage("Current or one-time password is required.")
-            .MaximumLength(UserEntity.PasswordMaxLength);
+            .MaximumLength(UserAccountEntity.PasswordMaxLength);
 
         RuleFor(x => x.NewPassword)
             .ValidStrongPassword()

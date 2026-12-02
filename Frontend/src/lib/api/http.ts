@@ -32,8 +32,9 @@ export const http = axios.create({
 });
 
 http.interceptors.request.use((config) => {
+  // A call may bring its own token (workspace selection during sign-in).
   const token = hooks.getToken();
-  if (token) {
+  if (token && !config.headers.has("Authorization")) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;

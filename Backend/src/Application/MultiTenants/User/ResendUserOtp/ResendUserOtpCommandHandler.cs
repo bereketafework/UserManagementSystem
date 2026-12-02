@@ -1,12 +1,16 @@
 // =============================================================================
 // FILE    : ResendUserOtpCommandHandler.cs
 // LAYER   : Application -> MultiTenants -> User -> ResendUserOtp
-// PURPOSE : Issues a new one-time password for an active user and emails it
-//           along with the registered tenant details.
+// PURPOSE : Sends a new one-time password to a company user whose account has
+//           not chosen a password yet.
+// SECURITY: Refused (400) once the account has a password: the account may
+//           belong to other companies, and resetting it from one company would
+//           let that company take the account over everywhere.
 // =============================================================================
 using Application.Abstractions.Interfaces;
 using Application.Common.Email;
 using Application.MultiTenants.Auth;
+using Domain.Central.Account;
 using Domain.Central.External.Tenant;
 using Domain.Common.Exceptions;
 using Domain.MultiTenants.User;
@@ -16,9 +20,10 @@ namespace Application.MultiTenants.User.ResendUserOtp;
 
 public sealed class ResendUserOtpCommandHandler(
     IUserRepository userRepository,
+    IUserAccountRepository accountRepository,
     ITenantRepository tenantRepository,
-    ITenantUnitOfWork unitOfWork,
     ITenantContext tenantContext,
+    ICentralUnitOfWork centralUnitOfWork,
     IOneTimePasswordGenerator otpGenerator,
     IPasswordHasher passwordHasher,
     IEmailSender emailSender) : IRequestHandler<ResendUserOtpCommand, UserDto>
@@ -27,44 +32,43 @@ public sealed class ResendUserOtpCommandHandler(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        Guid tenantId = tenantContext.TenantId;
-
         UserEntity user = await userRepository.GetByIdAsync(request.UserId, cancellationToken)
             ?? throw new NotFoundException($"User with id '{request.UserId}' was not found.");
 
-        TenantEntity tenant = await tenantRepository.GetByIdAsync(tenantId, cancellationToken)
+        UserAccountEntity account = await accountRepository.GetByIdAsync(user.Id, cancellationToken)
+            ?? throw new NotFoundException($"The account of user '{request.UserId}' was not found.");
+
+        TenantEntity tenant = await tenantRepository.GetByIdAsync(tenantContext.TenantId, cancellationToken)
             ?? throw new ForbiddenException("Your company workspace was not found.");
 
         string oneTimePassword = otpGenerator.Generate();
-        string otpHash = passwordHasher.Hash(oneTimePassword);
-        DateTime expiresAt = DateTime.UtcNow.AddHours(AuthConstants.OneTimePasswordExpiryHours);
+        account.ReissueOneTimePassword(
+            passwordHasher.Hash(oneTimePassword),
+            DateTime.UtcNow.AddHours(AuthConstants.OneTimePasswordExpiryHours));
 
-        user.IssueOneTimePassword(otpHash, expiresAt);
-
-        await unitOfWork.BeginTransactionAsync(cancellationToken);
+        await centralUnitOfWork.BeginTransactionAsync(cancellationToken);
         try
         {
-            await userRepository.UpdateAsync(user, cancellationToken);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await accountRepository.UpdateAsync(account, cancellationToken);
+            await centralUnitOfWork.SaveChangesAsync(cancellationToken);
 
-            EmailMessage emailMessage = TenantEmailTemplates.BuildUserRegistrationOtpEmail(
+            EmailMessage emailMessage = TenantEmailTemplates.BuildUserInvitationOtpEmail(
                 tenant.DisplayName,
-                user.Email,
+                account.Email,
                 user.FullName,
-                user.Role,
+                [.. user.Roles.Select(r => r.Name)],
                 oneTimePassword,
                 AuthConstants.OneTimePasswordExpiryHours);
 
             await emailSender.SendAsync(emailMessage, cancellationToken);
-            await unitOfWork.CommitAsync(cancellationToken);
+            await centralUnitOfWork.CommitAsync(cancellationToken);
         }
         catch
         {
-            await unitOfWork.RollbackAsync(cancellationToken);
-            unitOfWork.DiscardPendingChanges();
+            await centralUnitOfWork.RollbackAsync(cancellationToken);
             throw;
         }
 
-        return user.ToDto();
+        return user.ToDto(account);
     }
 }

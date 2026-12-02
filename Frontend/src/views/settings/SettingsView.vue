@@ -42,13 +42,14 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui";
-import RoleBadge from "@/components/users/RoleBadge.vue";
+import RoleBadges from "@/components/users/RoleBadges.vue";
 import { useSessionActions } from "@/composables/useSessionActions";
 import { useTheme, type ThemePreference } from "@/composables/useTheme";
 import { useMeQuery } from "@/composables/useUsers";
 import { getErrorMessage } from "@/lib/api/errors";
 import { formatDate, formatDateTime, fromNow } from "@/lib/format";
 import { applyServerErrors, lazyValidation } from "@/lib/forms";
+import { PERMISSIONS } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { passwordChangeShape, refinePasswordChange } from "@/lib/validation";
 import { useSessionStore } from "@/stores/session";
@@ -69,6 +70,7 @@ function previewOf(value: ThemePreference): "light" | "dark" | "auto" {
 }
 const { signOut } = useSessionActions();
 const { data: me, isPending, isError, error, refetch } = useMeQuery();
+const canManageUsers = computed(() => session.can(PERMISSIONS.usersManage));
 
 const tab = computed<Tab>({
   get: () => (route.params.tab as Tab) || "profile",
@@ -85,11 +87,11 @@ const [newPassword, newAttrs] = defineField("newPassword", lazyValidation);
 const [confirmPassword, confirmAttrs] = defineField("confirmPassword", lazyValidation);
 
 const changePassword = handleSubmit(async (values) => {
-  const workspace = session.workspace;
+  // One password for the account, shared by every workspace it belongs to.
   const email = me.value?.email ?? session.profile?.email;
-  if (!workspace || !email) return;
+  if (!email) return;
   try {
-    await session.changePassword(workspace, email, values.currentPassword, values.newPassword);
+    await session.changePassword(email, values.currentPassword, values.newPassword);
     resetForm();
     void refetch();
     toast.success("Password updated", {
@@ -165,20 +167,15 @@ const themes: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
                 <h2 class="truncate text-xl font-semibold tracking-tight">{{ me.fullName }}</h2>
                 <p class="truncate text-sm text-muted-foreground">{{ me.email }}</p>
               </div>
-              <div class="flex items-center gap-2">
-                <RoleBadge :role="me.role" />
-                <Button
-                  v-if="session.isAdmin"
-                  variant="outline"
-                  size="sm"
-                  @click="actions.edit(me)"
-                >
+              <div class="flex flex-wrap items-center gap-2">
+                <RoleBadges :roles="me.roles" />
+                <Button v-if="canManageUsers" variant="outline" size="sm" @click="actions.edit(me)">
                   <Pencil /> Edit name
                 </Button>
               </div>
             </CardContent>
-            <CardFooter v-if="!session.isAdmin" class="text-xs text-muted-foreground">
-              To change your name or role, ask a workspace admin.
+            <CardFooter v-if="!canManageUsers" class="text-xs text-muted-foreground">
+              To change your name or roles, ask a workspace administrator.
             </CardFooter>
           </Card>
 
@@ -235,7 +232,10 @@ const themes: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
         <Card>
           <CardHeader>
             <CardTitle>Change password</CardTitle>
-            <CardDescription>Use a strong password you don't use anywhere else.</CardDescription>
+            <CardDescription
+              >Your password is shared by every workspace you belong to. Use a strong one you don't
+              use anywhere else.</CardDescription
+            >
           </CardHeader>
           <form novalidate @submit="changePassword">
             <CardContent class="grid max-w-lg gap-4">

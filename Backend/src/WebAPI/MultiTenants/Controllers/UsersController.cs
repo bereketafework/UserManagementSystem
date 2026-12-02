@@ -4,13 +4,18 @@
 // PURPOSE : REST endpoints for the signed-in user's company. The tenant comes
 //           only from the JWT `tenant_id` claim (TenantContextMiddleware), so a
 //           user can never reach another company's data.
-//             GET    /users                 list (search, role, isActive, paging)
-//             GET    /users/me              current user
-//             GET    /users/{id}            one user
-//             POST   /users                 invite (admin)
-//             PATCH  /users/{id}            update name / role / active (admin)
-//             DELETE /users/{id}            delete (admin)
-//             POST   /users/{id}/resend-otp new one-time password (admin)
+//             GET    /users                 list (search, roleId, isActive, paging)
+//                                           (platform.users.read)
+//             GET    /users/me              current user (any access token)
+//             GET    /users/{id}            one user (platform.users.read)
+//             POST   /users                 invite with roles (platform.users.manage)
+//             PATCH  /users/{id}            update name / roles / active
+//                                           (platform.users.manage)
+//             DELETE /users/{id}            remove from this company
+//                                           (platform.users.manage)
+//             POST   /users/{id}/resend-otp new one-time password while the
+//                                           account has no password yet
+//                                           (platform.users.manage)
 // =============================================================================
 using Application.Abstractions.DTOs;
 using Application.MultiTenants.User;
@@ -21,7 +26,7 @@ using Application.MultiTenants.User.ListUsers;
 using Application.MultiTenants.User.RegisterUser;
 using Application.MultiTenants.User.ResendUserOtp;
 using Application.MultiTenants.User.UpdateUser;
-using Domain.MultiTenants.User;
+using Domain.Common.Access;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -30,13 +35,13 @@ using WebAPI.MultiTenants.Contracts.User;
 
 namespace WebAPI.MultiTenants.Controllers;
 
-[Authorize]
 [ApiController]
+[Authorize(Policy = AuthorizationPolicies.TenantUser)]
 [Produces("application/json")]
 [Route(MultiTenantApiRoutes.Users)]
 public sealed class UsersController(IMediator mediator) : ControllerBase
 {
-    [Authorize(Policy = AuthorizationPolicies.CompanyAdministrator)]
+    [HasPermission(Permissions.Platform.UsersManage)]
     [HttpPost]
     [ProducesResponseType<UserDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -49,31 +54,30 @@ public sealed class UsersController(IMediator mediator) : ControllerBase
         ArgumentNullException.ThrowIfNull(request);
 
         UserDto created = await mediator.Send(
-            new RegisterUserCommand(request.Email, request.FullName, request.Role),
+            new RegisterUserCommand(request.Email, request.FullName, request.RoleIds),
             cancellationToken);
 
         return CreatedAtRoute(nameof(GetUserById), new { id = created.Id }, created);
     }
 
-    [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+    [HasPermission(Permissions.Platform.UsersRead)]
     [HttpGet]
     [ProducesResponseType<PaginatedResponseDto<UserDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10,
         [FromQuery] string? search = null,
-        [FromQuery] UserRole? role = null,
+        [FromQuery] Guid? roleId = null,
         [FromQuery] bool? isActive = null,
         CancellationToken cancellationToken = default)
     {
         PaginatedResponseDto<UserDto> result = await mediator.Send(
-            new ListUsersQuery(pageNumber, pageSize, search, role, isActive),
+            new ListUsersQuery(pageNumber, pageSize, search, roleId, isActive),
             cancellationToken);
 
         return Ok(result);
     }
 
-    [Authorize(Policy = AuthorizationPolicies.TenantUser)]
     [HttpGet("me")]
     [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -83,7 +87,7 @@ public sealed class UsersController(IMediator mediator) : ControllerBase
         return Ok(user);
     }
 
-    [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+    [HasPermission(Permissions.Platform.UsersRead)]
     [HttpGet(MultiTenantApiRoutes.ById, Name = nameof(GetUserById))]
     [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -93,7 +97,7 @@ public sealed class UsersController(IMediator mediator) : ControllerBase
         return Ok(user);
     }
 
-    [Authorize(Policy = AuthorizationPolicies.CompanyAdministrator)]
+    [HasPermission(Permissions.Platform.UsersManage)]
     [HttpPatch(MultiTenantApiRoutes.ById)]
     [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -106,13 +110,13 @@ public sealed class UsersController(IMediator mediator) : ControllerBase
         ArgumentNullException.ThrowIfNull(request);
 
         UserDto updated = await mediator.Send(
-            new UpdateUserCommand(id, request.FullName, request.Role, request.IsActive),
+            new UpdateUserCommand(id, request.FullName, request.IsActive, request.RoleIds),
             cancellationToken);
 
         return Ok(updated);
     }
 
-    [Authorize(Policy = AuthorizationPolicies.CompanyAdministrator)]
+    [HasPermission(Permissions.Platform.UsersManage)]
     [HttpDelete(MultiTenantApiRoutes.ById)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -123,7 +127,7 @@ public sealed class UsersController(IMediator mediator) : ControllerBase
         return NoContent();
     }
 
-    [Authorize(Policy = AuthorizationPolicies.CompanyAdministrator)]
+    [HasPermission(Permissions.Platform.UsersManage)]
     [HttpPost(MultiTenantApiRoutes.UserResendOtp)]
     [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

@@ -34,7 +34,7 @@ export function useUserExport() {
       const header = [
         "Full name",
         "Email",
-        "Role",
+        "Roles",
         "Status",
         "Invite pending",
         "Last sign-in",
@@ -44,7 +44,7 @@ export function useUserExport() {
         [
           u.fullName,
           u.email,
-          u.role,
+          u.roles.map((r) => r.name).join(", "),
           u.isActive ? "Active" : "Inactive",
           u.mustChangePassword ? "Yes" : "No",
           u.lastLoginAt ?? "",

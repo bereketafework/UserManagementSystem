@@ -261,15 +261,21 @@ Convention: **one folder per use case** containing Command/Query + Handler (+ Va
 | File | What / Why |
 |---|---|
 | `WebAPI.csproj` | Runnable host; references Application + Infrastructure; Swagger, JwtBearer, EF Design (needed by `dotnet ef`). |
-| `Program.cs` | Registers layers, builds the app, configures the pipeline (**Exception → Routing → CORS → AuthN → AuthZ → TenantContext**), Swagger (non-production), `/health`, controllers; `migrate-all-tenants` maintenance mode. |
+| `Program.cs` | Registers layers, builds the app, configures the pipeline (**Exception → Routing → CORS → AuthN → TenantContext → AuthZ**; the tenant is resolved before authorization because permission checks need it), Swagger (non-production), `/health`, controllers; `migrate-all-tenants` maintenance mode. |
 | `WebAPIDependencyInjection.cs` | `AddWebAPI()`: controllers + string enums, ValidationBehavior, ProblemDetails + `GlobalExceptionHandler`, Swagger with JWT, JWT validation, CORS policy `AllowSpa` (`Cors:AllowedOrigins`), health checks, `ICurrentUserAccessor`. |
-| `Central/Controllers/CentralApiRoutes.cs` | Route constants for central endpoints (`PublicTenants`); `ServicePrefix` is skipped by the tenant middleware. |
-| `Central/Controllers/CompanyRegistrationController.cs` | Anonymous `POST /central/public/api/v1/tenants/register` → 201 `{ companyName, adminEmail, message }` (no Location header), 400, 409. |
-| `Central/Contracts/Tenant/TenantRequests.cs` | `RegisterCompanyRequest` (`companyName`, `companyEmail`, optional `adminFullName`, `defaultLocale`). |
-| `Authorization/AuthorizationPolicies.cs` | Policy names: `CompanyAdministrator` (JWT role `tenant_admin`) and `TenantUser` (any signed-in company user). Neither accepts a password-reset token. |
+| `Central/Controllers/CentralApiRoutes.cs` | Route constants for central endpoints (`PublicTenants`, `PublicProducts`, `InternalTenants`); `ServicePrefix` is skipped by the tenant middleware. |
+| `Central/Controllers/ProductsController.cs` | Anonymous `GET /central/public/api/v1/products` (subscribable products). |
+| `Central/Controllers/PlatformTenantsController.cs` | Platform-operator API (`X-Api-Key`): list tenants, list / activate / cancel a tenant's product subscriptions. |
+| `Central/Controllers/CompanyRegistrationController.cs` | Anonymous `POST /central/public/api/v1/tenants/register` → 201 `{ companyName, adminEmail, products, message }` (no Location header), 400, 409. Reuses the global account when the email already has one. |
+| `Central/Contracts/Tenant/TenantRequests.cs` | `RegisterCompanyRequest` (`companyName`, `companyEmail`, optional `adminFullName`, `defaultLocale`, `products`) and `ActivateSubscriptionRequest` (`expiresAt`). |
+| `Authorization/AuthorizationPolicies.cs` | Policy names: `TenantUser` (access token), `AccountSession` (access or workspace-selection token) and `PlatformOperator` (API key). None accepts a password-reset token. |
+| `Authorization/PermissionAuthorization.cs` | `[HasPermission("platform.users.manage")]` + policy provider + handler: checks the caller's EFFECTIVE permissions (roles x subscriptions, live data) through `IAccessControlService`. |
+| `Authorization/PlatformApiKeyAuthentication.cs` | `X-Api-Key` authentication for the internal platform-operator API (`PlatformOperator:ApiKey`). |
 | `MultiTenants/Controllers/MultiTenantApiRoutes.cs` | Route registry for tenant endpoints: `user-management-service/tenant/{public,protected}/api/v1/...` (used as the controller's `[Route]`) + relative `ById`. No route carries a tenant id. **Never hard-code routes in controllers.** |
-| `MultiTenants/Controllers/AuthController.cs` | Anonymous `POST .../auth/login` `{ companyName, email, password }` and `POST .../auth/change-password` `{ companyName, email, currentPassword, newPassword }`. `[SkipTenantResolution]`: the handlers find the company by name. |
-| `MultiTenants/Controllers/UsersController.cs` | `GET/POST /users`, `GET /users/me`, `GET/PATCH/DELETE /users/{id}`, `POST /users/{id}/resend-otp` for the company in the caller's JWT; writes need `CompanyAdministrator`. |
+| `MultiTenants/Controllers/AuthController.cs` | Anonymous `POST .../auth/login` `{ email, password, companyName? }` and `POST .../auth/change-password` `{ email, currentPassword, newPassword }` for the global account. `[SkipTenantResolution]`: the handlers choose the company. |
+| `MultiTenants/Controllers/AccountController.cs` | `GET .../account/workspaces` and `POST .../account/workspaces/select` (pick or switch company; workspace-selection or access token). |
+| `MultiTenants/Controllers/AccessController.cs`, `RolesController.cs` | `GET /access/me`, `GET /access/permissions`; role CRUD (`platform.roles.read` / `platform.roles.manage`). |
+| `MultiTenants/Controllers/UsersController.cs` | `GET/POST /users`, `GET /users/me`, `GET/PATCH/DELETE /users/{id}`, `POST /users/{id}/resend-otp` for the company in the caller's JWT; reads need `platform.users.read`, writes `platform.users.manage`. |
 | `MultiTenants/Controllers/OrdersController.cs` | Sample thin controller: contract → command/query → `IMediator`, correct status codes, `ProducesResponseType` for Swagger. |
 | `MultiTenants/Contracts/Order/CreateOrderRequest.cs`, `UpdateOrderRequest.cs` | HTTP request bodies (API contract, separate from commands). |
 | `Middleware/TenantContextMiddleware.cs` | Resolves the tenant once per protected request from the JWT `tenant_id` claim and stores it in `HttpContext.Items` (no valid claim → 403); skips central, health, swagger, unmatched routes and `[SkipTenantResolution]` endpoints (public sign-in). |

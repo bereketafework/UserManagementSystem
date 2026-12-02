@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
 
+import { PERMISSIONS, type PlatformPermission } from "@/lib/permissions";
 import { useBrandingStore } from "@/stores/branding";
 import { useSessionStore } from "@/stores/session";
 
@@ -10,8 +11,8 @@ declare module "vue-router" {
     public?: boolean;
     /** Public pages that make no sense once signed in (login, register). */
     guestOnly?: boolean;
-    /** Company administrators only (members are sent to the overview). */
-    requiresAdmin?: boolean;
+    /** Needs this permission in the current workspace (others go to the overview). */
+    requiresPermission?: PlatformPermission;
   }
 }
 
@@ -53,13 +54,19 @@ const router = createRouter({
         {
           path: "users",
           name: "users",
-          meta: { title: "Users" },
+          meta: { title: "Users", requiresPermission: PERMISSIONS.usersRead },
           component: () => import("@/views/users/UsersView.vue"),
+        },
+        {
+          path: "roles",
+          name: "roles",
+          meta: { title: "Roles", requiresPermission: PERMISSIONS.rolesRead },
+          component: () => import("@/views/roles/RolesView.vue"),
         },
         {
           path: "company",
           name: "company",
-          meta: { title: "Branding", requiresAdmin: true },
+          meta: { title: "Branding", requiresPermission: PERMISSIONS.brandingManage },
           component: () => import("@/views/company/CompanyBrandingView.vue"),
         },
         {
@@ -97,7 +104,7 @@ router.beforeEach((to) => {
     return { name: "login", query: to.fullPath === "/" ? undefined : { redirect: to.fullPath } };
   }
 
-  if (to.meta.requiresAdmin && !session.isAdmin) {
+  if (to.meta.requiresPermission && !session.can(to.meta.requiresPermission)) {
     return { name: "dashboard" };
   }
 

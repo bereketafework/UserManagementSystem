@@ -16,6 +16,7 @@
 // =============================================================================
 using System.Linq.Expressions;
 using Domain.MultiTenants.Branding;
+using Domain.MultiTenants.Role;
 using Domain.MultiTenants.User;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -37,6 +38,8 @@ public sealed class TenantDbContext : DbContext
 
     // Feature tables (one line per aggregate)
     public DbSet<UserEntity> Users => Set<UserEntity>();
+
+    public DbSet<RoleEntity> Roles => Set<RoleEntity>();
 
     public DbSet<CompanyBrandingEntity> CompanyBranding => Set<CompanyBrandingEntity>();
 
